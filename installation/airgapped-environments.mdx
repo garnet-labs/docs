@@ -1,0 +1,596 @@
+---
+title: 'Air-Gapped Environments'
+description: 'Deploy Garnet in fully isolated networks'
+icon: 'shield-halved'
+---
+
+## Overview
+
+For organizations with strict security requirements, Garnet supports **fully air-gapped deployments** with no external connectivity.
+
+**Use cases**:
+- Government and defense contractors
+- Financial services with data sovereignty requirements
+- Healthcare (HIPAA compliance)
+- Critical infrastructure
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────┐
+│     Your Air-Gapped Network                 │
+│                                              │
+│  ┌──────────────┐      ┌─────────────────┐ │
+│  │ eBPF Sensors │─────▶│ Garnet On-Prem  │ │
+│  │ (DaemonSet)  │      │  Control Plane  │ │
+│  └──────────────┘      └─────────────────┘ │
+│                               │             │
+│                               ▼             │
+│                        ┌─────────────────┐ │
+│                        │ Your PostgreSQL │ │
+│                        │  & ClickHouse   │ │
+│                        └─────────────────┘ │
+└─────────────────────────────────────────────┘
+```
+
+All components run inside your network. **No data leaves your infrastructure.**
+
+## Deployment Options
+
+### Option 1: Kubernetes Operator (Recommended)
+
+Deploy the full Garnet stack to your Kubernetes cluster.
+
+#### Prerequisites
+
+- Kubernetes 1.24+
+- 3+ nodes with 4 CPU / 8 GB RAM each
+- Persistent volume provisioner
+- Container registry (for air-gapped image transfer)
+
+#### Step 1: Transfer Images
+
+On a machine with internet access:
+
+```bash
+# Download the Garnet image bundle
+curl -L https://releases.garnet.ai/airgap/garnet-airgap-v1.5.0.tar.gz \
+  -o garnet-airgap-v1.5.0.tar.gz
+
+# Verify checksum
+sha256sum garnet-airgap-v1.5.0.tar.gz
+# Should match: https://releases.garnet.ai/airgap/checksums.txt
+```
+
+Transfer `garnet-airgap-v1.5.0.tar.gz` to your air-gapped network (USB, etc.).
+
+On the air-gapped cluster:
+
+```bash
+# Load images into local registry
+tar -xzf garnet-airgap-v1.5.0.tar.gz
+cd garnet-airgap-v1.5.0
+
+./load-images.sh --registry your-registry.local:5000
+```
+
+#### Step 2: Install Dependencies
+
+```bash
+# PostgreSQL (for policy and incident storage)
+helm install postgresql oci://your-registry.local/bitnami/postgresql \
+  --namespace garnet-system \
+  --create-namespace \
+  --set auth.database=garnet \
+  --set primary.persistence.size=50Gi
+
+# ClickHouse (for event storage and analytics)
+helm install clickhouse oci://your-registry.local/clickhouse/clickhouse \
+  --namespace garnet-system \
+  --set persistence.size=200Gi
+
+# Redis (for caching and job queue)
+helm install redis oci://your-registry.local/bitnami/redis \
+  --namespace garnet-system
+```
+
+#### Step 3: Install Garnet Operator
+
+```bash
+helm install garnet-operator oci://your-registry.local/garnet/operator \
+  --namespace garnet-system \
+  --set image.registry=your-registry.local:5000
+```
+
+#### Step 4: Deploy Garnet Control Plane
+
+```yaml
+# garnet-controlplane.yaml
+apiVersion: garnet.ai/v1
+kind: ControlPlane
+metadata:
+  name: garnet
+  namespace: garnet-system
+spec:
+  replicas: 3
+
+  database:
+    postgres:
+      host: postgresql.garnet-system.svc.cluster.local
+      port: 5432
+      database: garnet
+      secretName: postgresql-auth
+
+    clickhouse:
+      host: clickhouse.garnet-system.svc.cluster.local
+      port: 9000
+      database: garnet_events
+
+  cache:
+    redis:
+      host: redis-master.garnet-system.svc.cluster.local
+      port: 6379
+
+  ingress:
+    enabled: true
+    host: garnet.internal.company.com
+    tls:
+      secretName: garnet-tls
+
+  auth:
+    local:
+      enabled: true
+    ldap:
+      enabled: true
+      server: ldap.company.com:636
+      baseDN: "dc=company,dc=com"
+```
+
+```bash
+kubectl apply -f garnet-controlplane.yaml
+```
+
+#### Step 5: Deploy Sensors
+
+```yaml
+# garnet-sensors.yaml
+apiVersion: garnet.ai/v1
+kind: Sensor
+metadata:
+  name: garnet-sensors
+  namespace: garnet-system
+spec:
+  controlPlane:
+    url: http://garnet.garnet-system.svc.cluster.local:8080
+
+  policyPack: kubernetes-production
+
+  daemonset:
+    tolerations:
+      - operator: Exists
+
+    resources:
+      limits:
+        memory: 512Mi
+        cpu: 500m
+```
+
+```bash
+kubectl apply -f garnet-sensors.yaml
+```
+
+#### Step 6: Access Dashboard
+
+```bash
+# Get admin credentials
+kubectl get secret garnet-admin -n garnet-system \
+  -o jsonpath='{.data.password}' | base64 -d
+
+# Port forward (or use your ingress)
+kubectl port-forward -n garnet-system \
+  svc/garnet-dashboard 8080:80
+
+# Open browser
+open https://localhost:8080
+```
+
+### Option 2: VM-Based Deployment
+
+For non-Kubernetes environments.
+
+#### Prerequisites
+
+- 3 VMs (or 1 for small deployments):
+  - Control plane: 4 CPU / 8 GB RAM
+  - Database: 8 CPU / 16 GB RAM
+  - Sensors: 2 CPU / 4 GB RAM (per monitored host)
+
+#### Step 1: Transfer Installation Package
+
+```bash
+# On internet-connected machine
+curl -L https://releases.garnet.ai/airgap/garnet-vm-v1.5.0.tar.gz \
+  -o garnet-vm-v1.5.0.tar.gz
+
+# Transfer to air-gapped environment
+```
+
+#### Step 2: Install Control Plane
+
+```bash
+tar -xzf garnet-vm-v1.5.0.tar.gz
+cd garnet-vm
+
+# Run installer
+sudo ./install.sh --component controlplane \
+  --postgres-host db.internal.company.com \
+  --clickhouse-host db.internal.company.com \
+  --listen-addr 0.0.0.0:8080
+```
+
+#### Step 3: Install Sensor on Each Host
+
+```bash
+# Copy sensor binary to each monitored host
+scp garnet-sensor user@host:/tmp/
+
+# On each host
+sudo /tmp/garnet-sensor install \
+  --controlplane http://garnet-control.internal.company.com:8080 \
+  --policy-pack linux-production
+
+# Verify
+sudo systemctl status garnet-sensor
+```
+
+## Configuration
+
+### Authentication
+
+#### Local Users (Built-in)
+
+```yaml
+spec:
+  auth:
+    local:
+      enabled: true
+      users:
+        - username: admin
+          passwordSecretRef:
+            name: garnet-admin-pass
+            key: password
+          role: admin
+```
+
+#### LDAP/Active Directory
+
+```yaml
+spec:
+  auth:
+    ldap:
+      enabled: true
+      server: ldap.company.com:636
+      bindDN: "cn=garnet,ou=services,dc=company,dc=com"
+      bindPasswordSecretRef:
+        name: ldap-bind
+        key: password
+      userSearchBase: "ou=users,dc=company,dc=com"
+      userSearchFilter: "(uid=%s)"
+      groupSearchBase: "ou=groups,dc=company,dc=com"
+      adminGroup: "cn=garnet-admins,ou=groups,dc=company,dc=com"
+```
+
+#### SAML
+
+```yaml
+spec:
+  auth:
+    saml:
+      enabled: true
+      entityID: https://garnet.company.com
+      ssoURL: https://sso.company.com/saml
+      x509Cert: |
+        -----BEGIN CERTIFICATE-----
+        ...
+        -----END CERTIFICATE-----
+      attributeMapping:
+        email: "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress"
+        groups: "http://schemas.xmlsoap.org/claims/Group"
+```
+
+### Policy Management
+
+Policies are managed entirely within the air-gapped environment.
+
+#### Create Policy Pack
+
+```bash
+# Via UI
+https://garnet.internal.company.com/policies/new
+
+# Or via CLI
+garnet policy create \
+  --file my-policy.hcl \
+  --pack custom-pack
+```
+
+#### Import Pre-Built Policies
+
+```bash
+# On internet-connected machine
+garnet policy export --pack kubernetes-production > policies.json
+
+# Transfer to air-gapped environment
+# Import
+garnet policy import --file policies.json
+```
+
+### Updates and Patches
+
+#### Update Control Plane
+
+```bash
+# Download new version on internet-connected machine
+curl -L https://releases.garnet.ai/airgap/garnet-airgap-v1.6.0.tar.gz \
+  -o garnet-airgap-v1.6.0.tar.gz
+
+# Transfer to air-gapped environment
+# Apply update
+tar -xzf garnet-airgap-v1.6.0.tar.gz
+cd garnet-airgap-v1.6.0
+./update.sh
+```
+
+#### Update Sensors
+
+```bash
+# Push new image to registry
+./load-images.sh --registry your-registry.local:5000
+
+# Trigger rollout
+kubectl set image daemonset/garnet-sensors \
+  -n garnet-system \
+  garnet=your-registry.local:5000/garnet-sensor:v1.6.0
+```
+
+## Data Retention
+
+Configure retention policies for compliance:
+
+```yaml
+spec:
+  storage:
+    events:
+      retentionDays: 90
+      compressionEnabled: true
+
+    incidents:
+      retentionDays: 365
+
+    auditLogs:
+      retentionDays: 2555  # 7 years
+```
+
+## Backup and Recovery
+
+### PostgreSQL Backup
+
+```bash
+# Automated backup via CronJob
+kubectl apply -f - <<EOF
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: garnet-postgres-backup
+  namespace: garnet-system
+spec:
+  schedule: "0 2 * * *"  # 2 AM daily
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+          - name: backup
+            image: your-registry.local/postgres:15
+            command:
+            - pg_dump
+            - -h
+            - postgresql.garnet-system.svc.cluster.local
+            - -U
+            - garnet
+            - -f
+            - /backup/garnet-$(date +%Y%m%d).sql
+            volumeMounts:
+            - name: backup
+              mountPath: /backup
+          volumes:
+          - name: backup
+            persistentVolumeClaim:
+              claimName: postgres-backup-pvc
+EOF
+```
+
+### ClickHouse Backup
+
+```bash
+# Freeze table for backup
+kubectl exec -it clickhouse-0 -n garnet-system -- \
+  clickhouse-client --query "ALTER TABLE garnet_events.events FREEZE"
+
+# Copy frozen data
+kubectl cp garnet-system/clickhouse-0:/var/lib/clickhouse/shadow \
+  ./clickhouse-backup-$(date +%Y%m%d)
+```
+
+### Restore
+
+```bash
+# PostgreSQL
+kubectl exec -it postgresql-0 -n garnet-system -- \
+  psql -U garnet < garnet-20251023.sql
+
+# ClickHouse
+kubectl cp ./clickhouse-backup-20251023 \
+  garnet-system/clickhouse-0:/var/lib/clickhouse/shadow
+
+kubectl exec -it clickhouse-0 -n garnet-system -- \
+  clickhouse-client --query "ALTER TABLE garnet_events.events ATTACH PARTITION FROM '/var/lib/clickhouse/shadow'"
+```
+
+## High Availability
+
+For production air-gapped deployments:
+
+```yaml
+spec:
+  replicas: 3
+
+  affinity:
+    podAntiAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+      - labelSelector:
+          matchLabels:
+            app: garnet
+        topologyKey: kubernetes.io/hostname
+
+  database:
+    postgres:
+      replication:
+        enabled: true
+        replicas: 3
+
+    clickhouse:
+      sharding:
+        enabled: true
+        shards: 3
+        replicasPerShard: 2
+```
+
+## Monitoring
+
+### Prometheus Metrics
+
+```yaml
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: garnet
+  namespace: garnet-system
+spec:
+  selector:
+    matchLabels:
+      app: garnet
+  endpoints:
+  - port: metrics
+    interval: 30s
+```
+
+### Grafana Dashboard
+
+Import the air-gapped Grafana dashboard:
+
+```bash
+# Transfer dashboard JSON
+kubectl create configmap garnet-dashboard \
+  --from-file=dashboard.json \
+  -n monitoring
+
+# Reference in Grafana
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  garnet.json: |
+    {{ .Files.Get "dashboard.json" }}
+```
+
+## Compliance
+
+Air-gapped deployments support:
+
+- **FedRAMP**: With certified infrastructure
+- **HIPAA**: With BAA and proper data handling
+- **PCI DSS**: For payment card environments
+- **ITAR**: For defense contractors
+
+Contact our compliance team for certification documents.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Sensors can't connect to control plane">
+    **Check DNS resolution**:
+    ```bash
+    kubectl exec -it garnet-sensor-xyz -n garnet-system -- \
+      nslookup garnet.garnet-system.svc.cluster.local
+    ```
+
+    **Check network policies**:
+    ```bash
+    kubectl get networkpolicies -n garnet-system
+    ```
+
+    If too restrictive, allow traffic from sensors to control plane.
+  </Accordion>
+
+  <Accordion title="Database running out of space">
+    **Check current usage**:
+    ```bash
+    kubectl exec -it postgresql-0 -n garnet-system -- \
+      psql -U garnet -c "\l+"
+    ```
+
+    **Solutions**:
+    1. Reduce retention period
+    2. Enable compression
+    3. Expand PVC:
+       ```bash
+       kubectl edit pvc data-postgresql-0 -n garnet-system
+       # Increase spec.resources.requests.storage
+       ```
+  </Accordion>
+
+  <Accordion title="Policy updates not propagating">
+    **Force sensor restart**:
+    ```bash
+    kubectl rollout restart daemonset/garnet-sensors -n garnet-system
+    ```
+
+    **Check control plane logs**:
+    ```bash
+    kubectl logs -n garnet-system -l app=garnet-controlplane --tail=100
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Support
+
+Air-gapped customers receive dedicated support:
+
+- **24/7 phone support**
+- **On-site installation assistance**
+- **Quarterly security reviews**
+- **Custom policy development**
+
+[Contact enterprise sales →](/faq-support/contact-and-support)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configure Policies" icon="list-check" href="/guides/custom-policies">
+    Create custom detection rules
+  </Card>
+  <Card title="LDAP Integration" icon="users" href="/guides/slack-and-pr-integrations">
+    Connect to Active Directory
+  </Card>
+  <Card title="Backup Strategy" icon="database" href="/guides/exporting-reports-and-packets">
+    Set up automated backups
+  </Card>
+  <Card title="Compliance Docs" icon="file-certificate" href="/faq-support/contact-and-support">
+    Request certification documentation
+  </Card>
+</CardGroup>

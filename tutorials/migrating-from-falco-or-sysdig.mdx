@@ -1,0 +1,68 @@
+---
+title: 'Migrating from Falco or Sysdig'
+description: 'Transition guide for existing runtime security users'
+icon: 'arrow-right'
+---
+
+## Garnet vs Falco/Sysdig
+
+| Feature | Falco/Sysdig | Garnet |
+|---------|--------------|--------|
+| **Detection engine** | Rule-based | Policy + AI |
+| **Action** | Alert only | Alert + Block |
+| **Baselines** | Manual | Auto-learned |
+| **CI/CD support** | Limited | Native |
+| **Cloud dashboard** | Self-hosted | SaaS (or on-prem) |
+
+## Migration Steps
+
+### 1. Run in Parallel
+
+Deploy Garnet alongside Falco:
+```bash
+helm install garnet garnet/garnet --set garnet.policyPack=monitor-only
+```
+
+Compare detections for 7 days.
+
+### 2. Convert Falco Rules
+
+Falco rule:
+```yaml
+- rule: Shell spawn in container
+  condition: spawned_process and container and proc.name = bash
+  output: Shell spawned in container
+  priority: WARNING
+```
+
+Garnet policy:
+```hcl
+policy "Shell Spawn in Container" {
+  type     = "process"
+  match    = k8s.pod != "" && process.name in ["/bin/bash", "/bin/sh"]
+  action   = "alert"
+  severity = "medium"
+}
+```
+
+### 3. Enable Blocking
+
+Garnet's advantage: you can block, not just alert.
+
+```diff
+- action = "alert"
++ action = "block"
+```
+
+### 4. Deprecate Falco
+
+Once confident:
+```bash
+helm uninstall falco -n security
+```
+
+## Next Steps
+
+<Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+  Migrate your existing rules
+</Card>

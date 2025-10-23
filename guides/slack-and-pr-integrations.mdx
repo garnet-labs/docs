@@ -1,0 +1,89 @@
+---
+title: 'Slack & PR Integrations'
+description: 'Get notified and respond faster with automated integrations'
+icon: 'slack'
+---
+
+## Slack Integration
+
+Get real-time alerts when threats are detected.
+
+### Setup
+
+```bash
+# In Garnet dashboard
+Settings → Integrations → Slack → Add to Slack
+```
+
+Configure notification rules:
+```yaml
+integrations:
+  slack:
+    webhook: $SLACK_WEBHOOK
+    channel: "#security-alerts"
+    notify_on:
+      - severity: high
+      - severity: critical
+      - action: blocked
+```
+
+### Example Alert
+
+```
+🚨 Garnet Security Alert
+
+Incident: npm package attempted cryptomining
+Severity: High
+Status: Blocked automatically
+
+Details:
+• Policy: BlockCryptoMiners
+• Scope: workflow:frontend-app
+• TTD: 47s, TTR: 0s
+
+View incident: https://app.garnet.ai/incidents/abc123
+```
+
+## GitHub PR Integration
+
+Comment on pull requests with detection summaries.
+
+### Setup
+
+```yaml
+# .github/workflows/build.yml
+- uses: garnet-labs/garnet-action@v1
+  with:
+    token: ${{ secrets.GARNET_TOKEN }}
+    report_pr: true
+```
+
+### Example PR Comment
+
+```markdown
+## 🛡️ Garnet Security Report
+
+✅ No threats detected
+
+Activity: 1,247 events monitored | 0 detections
+
+[View details →](https://app.garnet.ai/workflows/abc123)
+```
+
+## PagerDuty Integration
+
+Escalate critical incidents automatically.
+
+```yaml
+integrations:
+  pagerduty:
+    api_key: $PAGERDUTY_KEY
+    service_id: PXXXXXX
+    severity_threshold: critical
+```
+
+## Next Steps
+
+<Card title="Exporting Reports" icon="file-export" href="/guides/exporting-reports-and-packets">
+  Generate weekly summaries for stakeholders
+</Card>

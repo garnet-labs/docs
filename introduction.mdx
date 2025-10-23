@@ -1,71 +1,188 @@
 ---
-title: Introduction
-description: "Welcome to the home of your new documentation"
+title: 'Garnet Documentation'
+description: 'The runtime firewall for modern code'
 ---
 
 <img
   className="block dark:hidden"
   src="/images/hero-light.svg"
-  alt="Hero Light"
+  alt="Garnet Hero Light"
 />
 <img
   className="hidden dark:block"
   src="/images/hero-dark.svg"
-  alt="Hero Dark"
+  alt="Garnet Hero Dark"
 />
 
-## Setting up
+## Welcome to Garnet
 
-The first step to world-class documentation is setting up your editing environnments.
+Garnet is a **runtime firewall for modern code**. It detects and blocks malicious behavior—network, file, and process—across CI pipelines, Kubernetes clusters, and AI agents.
 
-<CardGroup cols={2}>
-  <Card
-    title="Edit Your Docs"
-    icon="pen-to-square"
-    href="https://mintlify.com/docs/quickstart"
-  >
-    Get your docs set up locally for easy development
-  </Card>
-  <Card
-    title="Preview Changes"
-    icon="image"
-    href="https://mintlify.com/docs/development"
-  >
-    Preview your changes before you push to make sure they're perfect
-  </Card>
-</CardGroup>
+**CVE scanners catch known issues. Garnet stops unknown behaviors as they run.**
 
-## Make it yours
-
-Update your docs to your brand and add valuable content for the best user conversion.
+## Quick Links
 
 <CardGroup cols={2}>
   <Card
-    title="Customize Style"
-    icon="palette"
-    href="https://mintlify.com/docs/settings/global"
+    title="Run the 5-Minute Fire Drill"
+    icon="fire"
+    href="/overview/quickstart"
   >
-    Customize your docs to your company's colors and brands
+    See Garnet block a real threat in under 5 minutes
   </Card>
   <Card
-    title="Reference APIs"
-    icon="code"
-    href="https://mintlify.com/docs/api-playground/openapi"
+    title="Install the Agent"
+    icon="download"
+    href="/installation/kubernetes-helm"
   >
-    Automatically generate endpoints from an OpenAPI spec
+    Deploy to Kubernetes, GitHub Actions, or locally
   </Card>
   <Card
-    title="Add Components"
-    icon="screwdriver-wrench"
-    href="https://mintlify.com/docs/components/accordion"
+    title="Learn the Concepts"
+    icon="book-open"
+    href="/concepts/events-detections-incidents"
   >
-    Build interactive features and designs to guide your users
+    Understand events, detections, and incidents
   </Card>
   <Card
-    title="Get Inspiration"
-    icon="stars"
-    href="https://mintlify.com/showcase"
+    title="Configure Policies"
+    icon="list-check"
+    href="/concepts/policies-and-actions"
   >
-    Check out our showcase of our favorite documentation
+    Define what to detect and how to respond
   </Card>
 </CardGroup>
+
+## What Makes Garnet Different
+
+<AccordionGroup>
+  <Accordion title="Real-Time Blocking (Not Just Alerts)">
+    Most runtime security tools only **alert** after damage is done. Garnet **blocks** malicious actions before they execute using eBPF kernel hooks.
+
+    - TTR (Time to Respond) = **0 seconds**
+    - Cryptominers stopped before they mine
+    - Credentials blocked from exfiltration
+  </Accordion>
+
+  <Accordion title="Built for Modern Development">
+    Garnet understands CI/CD, containers, and AI agents—not just traditional VMs.
+
+    - **GitHub Actions integration**: Protect builds and tests
+    - **Kubernetes native**: DaemonSet deployment, namespace scoping
+    - **AI agent guardrails**: Prevent rogue AI behavior
+  </Accordion>
+
+  <Accordion title="Context-Aware Detection">
+    Not just "did curl run?"—but "did curl run from an npm postinstall script targeting a cryptomining pool?"
+
+    - Full process tree analysis
+    - Repository and workflow context
+    - Geo-location of network destinations
+  </Accordion>
+
+  <Accordion title="Baseline Learning">
+    Garnet learns your normal behavior and only alerts on deviations. Reduces false positives by 80-95%.
+
+    - 7-14 day observation period
+    - Automatic allow-list generation
+    - Quarterly baseline updates
+  </Accordion>
+</AccordionGroup>
+
+## Popular Use Cases
+
+### Software Supply Chain Security
+
+Detect and block malicious packages before they compromise your build pipeline.
+
+[Try the npm worm Fire Drill →](/fire-drills/npm-worm-ci)
+
+### Kubernetes Runtime Security
+
+Monitor and protect containerized workloads from cryptominers, reverse shells, and privilege escalation.
+
+[Install on Kubernetes →](/installation/kubernetes-helm)
+
+### AI Agent Guardrails
+
+Ensure AI coding assistants operate within safe boundaries.
+
+[Try the rogue agent Fire Drill →](/fire-drills/rogue-agent-delete)
+
+### Compliance & Forensics
+
+Generate detailed audit trails and incident packets for security reviews.
+
+[Learn about reporting →](/guides/exporting-reports-and-packets)
+
+## Getting Started
+
+<Steps>
+  <Step title="Run a Fire Drill">
+    See Garnet in action with a safe, simulated attack
+
+    [5-minute quickstart →](/overview/quickstart)
+  </Step>
+  <Step title="Install the Agent">
+    Choose your deployment: Kubernetes, GitHub Actions, or local
+
+    [Installation guides →](/installation/kubernetes-helm)
+  </Step>
+  <Step title="Configure Policies">
+    Start with pre-built packs or write your own
+
+    [Policy guide →](/concepts/policies-and-actions)
+  </Step>
+  <Step title="Monitor & Tune">
+    Build baselines, reduce false positives, enable blocking
+
+    [Baseline guide →](/guides/building-baselines)
+  </Step>
+</Steps>
+
+## Key Metrics
+
+**Time to Detect (TTD)**: Industry average 197 days → Garnet median **32 seconds**
+
+**Time to Respond (TTR)**: Manual investigation 5-60 minutes → Garnet auto-block **0 seconds**
+
+[Learn about TTD/TTR →](/concepts/metrics-ttd-ttr)
+
+## Explore More
+
+<CardGroup cols={3}>
+  <Card title="What is Garnet?" icon="question" href="/overview/what-is-garnet">
+    Learn the fundamentals
+  </Card>
+  <Card title="How It Works" icon="gears" href="/overview/how-it-works">
+    Architecture deep dive
+  </Card>
+  <Card title="Fire Drills" icon="fire" href="/fire-drills/npm-worm-ci">
+    Try attack simulations
+  </Card>
+  <Card title="Kubernetes Install" icon="dharmachakra" href="/installation/kubernetes-helm">
+    Deploy to your cluster
+  </Card>
+  <Card title="GitHub Actions" icon="github" href="/installation/github-actions">
+    Protect your CI/CD
+  </Card>
+  <Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+    Write detection rules
+  </Card>
+  <Card title="API Reference" icon="code" href="/reference/rest-api">
+    Programmatic access
+  </Card>
+  <Card title="Tutorials" icon="graduation-cap" href="/tutorials/first-pilot-deployment">
+    Step-by-step guides
+  </Card>
+  <Card title="Get Support" icon="life-ring" href="/faq-support/contact-and-support">
+    Contact the team
+  </Card>
+</CardGroup>
+
+## Community & Support
+
+- **Community Slack**: [garnet.ai/community](https://garnet.ai/community)
+- **GitHub**: [github.com/garnet-labs](https://github.com/garnet-labs)
+- **Status**: [status.garnet.ai](https://status.garnet.ai)
+- **Book a demo**: [garnet.ai/demo](https://garnet.ai/demo)

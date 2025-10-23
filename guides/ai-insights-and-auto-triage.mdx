@@ -1,0 +1,79 @@
+---
+title: 'AI Insights & Auto-Triage'
+description: 'Automatically classify and prioritize incidents'
+icon: 'robot'
+---
+
+## What are AI Insights?
+
+Garnet's AI engine analyzes incidents to:
+- **Rank by severity** (based on context, not just policy)
+- **Suggest response actions**
+- **Auto-triage common patterns**
+- **Recommend policy improvements**
+
+## Example Insight
+
+```json
+{
+  "incident_id": "inc_xyz",
+  "ai_insights": {
+    "severity_score": 8.5,
+    "confidence": 0.92,
+    "summary": "Supply chain attack via malicious npm package",
+    
+    "recommended_actions": [
+      {
+        "priority": 1,
+        "action": "Remove 'left-pad-crypto' from package.json"
+      },
+      {
+        "priority": 2,
+        "action": "Rotate any secrets accessed during build"
+      }
+    ],
+    
+    "policy_suggestions": [
+      {
+        "current": "action = alert",
+        "suggested": "action = block",
+        "reason": "This pattern has been confirmed malicious 47 times"
+      }
+    ]
+  }
+}
+```
+
+## Enabling AI Insights
+
+```bash
+# In dashboard
+Settings → AI Insights → Enable
+
+# Or via API
+curl -X POST https://api.garnet.ai/v1/settings/ai-insights \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"enabled": true}'
+```
+
+## Auto-Triage Rules
+
+Configure automatic incident classification:
+
+```yaml
+ai_triage:
+  rules:
+    - pattern: "cryptominer"
+      auto_severity: high
+      auto_action: close_and_block
+
+    - pattern: "known_safe_domain"
+      auto_severity: info
+      auto_action: whitelist
+```
+
+## Next Steps
+
+<Card title="Exporting Reports" icon="file-export" href="/guides/exporting-reports-and-packets">
+  Share AI-generated summaries with your team
+</Card>

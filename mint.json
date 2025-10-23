@@ -1,82 +1,135 @@
 {
   "$schema": "https://mintlify.com/schema.json",
-  "name": "Starter Kit",
+  "name": "Garnet Documentation",
   "logo": {
     "dark": "/logo/dark.svg",
     "light": "/logo/light.svg"
   },
   "favicon": "/favicon.png",
   "colors": {
-    "primary": "#9563FF",
-    "light": "#AE87FF",
-    "dark": "#0D001D",
+    "primary": "#DC143C",
+    "light": "#FF6B6B",
+    "dark": "#0D0D0D",
     "background": {
-      "dark": "#090014"
+      "dark": "#0A0A0A"
     },
     "anchors": {
-      "from": "#FF7F57",
-      "to": "#9563FF"
+      "from": "#DC143C",
+      "to": "#8B0000"
     }
   },
   "topbarLinks": [
     {
-      "name": "Support",
-      "url": "mailto:hi@mintlify.com"
+      "name": "Dashboard",
+      "url": "https://app.garnet.ai"
     }
   ],
   "topbarCtaButton": {
-    "name": "Dashboard",
-    "url": "https://dashboard.mintlify.com"
+    "name": "Run 5-min Fire Drill",
+    "url": "/overview/quickstart"
   },
   "tabs": [
     {
       "name": "API Reference",
-      "url": "api-reference"
+      "url": "reference"
     }
   ],
   "anchors": [
     {
-      "name": "Documentation",
-      "icon": "book-open-cover",
-      "url": "https://mintlify.com/docs"
+      "name": "GitHub",
+      "icon": "github",
+      "url": "https://github.com/garnet-labs"
     },
     {
       "name": "Community",
       "icon": "slack",
-      "url": "https://mintlify.com/community"
+      "url": "https://garnet.ai/community"
     },
     {
-      "name": "Blog",
-      "icon": "newspaper",
-      "url": "https://mintlify.com/blog"
+      "name": "Book Pilot",
+      "icon": "calendar",
+      "url": "https://garnet.ai/pilot"
     }
   ],
   "navigation": [
     {
-      "group": "Get Started",
-      "pages": ["introduction", "quickstart", "development"]
-    },
-    {
-      "group": "Essentials",
-      "pages": ["essentials/markdown", "essentials/code", "essentials/images", "essentials/settings", "essentials/navigation"]
-    },
-    {
-      "group": "API Documentation",
-      "pages": ["api-reference/authentication"]
-    },
-    {
-      "group": "Endpoint Examples",
+      "group": "Overview",
       "pages": [
-        "api-reference/endpoint/get",
-        "api-reference/endpoint/create",
-        "api-reference/endpoint/update",
-        "api-reference/endpoint/delete"
+        "overview/what-is-garnet",
+        "overview/how-it-works",
+        "overview/architecture",
+        "overview/quickstart"
+      ]
+    },
+    {
+      "group": "Installation",
+      "pages": [
+        "installation/kubernetes-helm",
+        "installation/github-actions",
+        "installation/local-sandbox",
+        "installation/airgapped-environments"
+      ]
+    },
+    {
+      "group": "Concepts",
+      "pages": [
+        "concepts/events-detections-incidents",
+        "concepts/policies-and-actions",
+        "concepts/scopes-and-context",
+        "concepts/metrics-ttd-ttr"
+      ]
+    },
+    {
+      "group": "Fire Drills",
+      "pages": [
+        "fire-drills/npm-worm-ci",
+        "fire-drills/mcp-rce",
+        "fire-drills/rogue-agent-delete",
+        "fire-drills/custom-firedrill-template"
+      ]
+    },
+    {
+      "group": "Guides",
+      "pages": [
+        "guides/building-baselines",
+        "guides/custom-policies",
+        "guides/slack-and-pr-integrations",
+        "guides/ai-insights-and-auto-triage",
+        "guides/exporting-reports-and-packets"
+      ]
+    },
+    {
+      "group": "Reference",
+      "pages": [
+        "reference/cli-reference",
+        "reference/rest-api",
+        "reference/policy-syntax",
+        "reference/detection-fields",
+        "reference/integration-webhooks"
+      ]
+    },
+    {
+      "group": "Tutorials",
+      "pages": [
+        "tutorials/first-pilot-deployment",
+        "tutorials/detecting-cryptominer-in-k8s",
+        "tutorials/blocking-rogue-ai-agent",
+        "tutorials/migrating-from-falco-or-sysdig"
+      ]
+    },
+    {
+      "group": "FAQ & Support",
+      "pages": [
+        "faq-support/troubleshooting",
+        "faq-support/agent-offline",
+        "faq-support/dashboard-issues",
+        "faq-support/contact-and-support"
       ]
     }
   ],
   "footerSocials": {
-    "twitter": "https://twitter.com/mintlify",
-    "github": "https://github.com/mintlify",
-    "linkedin": "https://www.linkedin.com/company/mintsearch"
+    "twitter": "https://twitter.com/garnetlabs",
+    "github": "https://github.com/garnet-labs",
+    "linkedin": "https://www.linkedin.com/company/garnet-labs"
   }
 }

@@ -1,0 +1,65 @@
+---
+title: 'Writing Custom Policies'
+description: 'Create detection rules for your specific use cases'
+icon: 'code'
+---
+
+## Getting Started
+
+Custom policies let you define rules specific to your infrastructure.
+
+## Example 1: Block Non-Standard Ports
+
+```hcl
+policy "Only Standard Web Ports" {
+  type        = "network"
+  match       = !(network.destination.port in [80, 443, 8080, 8443])
+  action      = "alert"
+  severity    = "medium"
+  description = "Unusual port detected, may indicate C2 or port scanning"
+}
+```
+
+## Example 2: Prevent Production Writes
+
+```hcl
+policy "Read-Only Production Filesystem" {
+  type   = "file"
+  match  = k8s.namespace == "production" && 
+           file.operation in ["write", "delete", "chmod"]
+  action = "block"
+}
+```
+
+## Example 3: Audit Database Access
+
+```hcl
+policy "Log All Postgres Connections" {
+  type        = "network"
+  match       = network.destination.port == 5432
+  action      = "monitor"
+  description = "Track who connects to PostgreSQL"
+  tags        = ["compliance", "audit"]
+}
+```
+
+## Testing Your Policy
+
+```bash
+# Test locally before deploying
+garnet policy test my-policy.hcl -- your-command
+
+# Dry-run in production
+garnet policy apply my-policy.hcl --dry-run --duration 24h
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Policy Syntax Reference" icon="book" href="/reference/policy-syntax">
+    Complete language documentation
+  </Card>
+  <Card title="Detection Fields" icon="table" href="/reference/detection-fields">
+    All available fields for matching
+  </Card>
+</CardGroup>

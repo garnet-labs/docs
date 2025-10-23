@@ -1,0 +1,217 @@
+---
+title: 'How it Works'
+description: 'Understanding Garnet architecture and workflow'
+---
+
+## Architecture Overview
+
+Garnet operates as a distributed runtime security system with three main components:
+
+<Steps>
+  <Step title="eBPF Sensor (Jibril)">
+    Deployed on target systems (CI runners, Kubernetes nodes, or local machines), the eBPF sensor observes kernel-level events without requiring code changes.
+  </Step>
+  <Step title="Event Processing Pipeline">
+    Events flow through detection rules, context enrichment, and policy evaluation to determine if action is required.
+  </Step>
+  <Step title="Garnet Cloud Control Plane">
+    Centralized dashboard for policy management, incident investigation, and AI-powered insights.
+  </Step>
+</Steps>
+
+## The Detection Pipeline
+
+```mermaid
+graph LR
+    A[System Call] --> B[eBPF Sensor]
+    B --> C[Event]
+    C --> D{Policy Match?}
+    D -->|Yes| E[Detection]
+    D -->|No| F[Discarded]
+    E --> G{Action Required?}
+    G -->|Block| H[Blocked + Incident]
+    G -->|Alert| I[Incident]
+    G -->|Monitor| J[Logged]
+```
+
+### 1. Event Collection
+
+The eBPF sensor (Jibril) hooks into kernel system calls to observe:
+
+- **Process activity**: Exec, fork, shell spawns
+- **Network connections**: DNS, TCP, HTTP/S
+- **File operations**: Read, write, modify permissions
+- **Container events**: Image pulls, runtime modifications
+
+Events are enriched with context:
+- Process tree and parent relationships
+- Container/pod metadata
+- Repository and workflow information (for CI/CD)
+- User and permission details
+
+### 2. Policy Evaluation
+
+Each event is evaluated against your active policies:
+
+```hcl
+policy "Interpreter Shell Spawn" {
+  type        = "process"
+  match       = exec_from_interpreter()
+  action      = "block"
+  scope       = "workflow"
+  description = "Prevent scripts from spawning shells"
+}
+```
+
+Policies can be:
+- **Built-in**: Pre-configured threat patterns
+- **Baseline**: Learned from your normal behavior
+- **Custom**: Written for your specific requirements
+
+### 3. Action Execution
+
+When a policy matches, Garnet takes the configured action:
+
+| Action | Behavior | Use Case |
+|--------|----------|----------|
+| `monitor` | Log the event | Baseline creation, testing new rules |
+| `alert` | Create incident notification | High-signal detections |
+| `block` | Prevent the action + create incident | Known threats, policy violations |
+
+### 4. Incident Creation
+
+Detections that require action become **incidents** with:
+- Full event context and packet capture
+- AI-generated severity and impact assessment
+- Recommended response actions
+- Shareable incident URL
+
+## Key Capabilities
+
+### Real-Time Blocking
+
+eBPF allows Garnet to intercept system calls **before they execute**:
+
+```bash
+# Malicious npm package attempts outbound connection
+node scripts/mine.js
+# → Connection to pool.xmrig.com BLOCKED by Garnet
+# Exit code: 1 (network denied)
+```
+
+### Context-Aware Detection
+
+Garnet understands your environment:
+
+- **CI/CD context**: Repository, workflow, branch, commit
+- **Kubernetes context**: Namespace, pod, deployment, image
+- **Process context**: User, parent process, command line
+
+This eliminates false positives. For example:
+- `curl` in a build step = normal
+- `curl` spawned by `node_modules` binary = suspicious
+
+### Baseline Learning
+
+Garnet can automatically learn your normal behavior:
+
+<Steps>
+  <Step title="Observation Period">
+    Run in monitor mode for 7-14 days
+  </Step>
+  <Step title="Baseline Generation">
+    Garnet identifies common patterns and creates allow-list policies
+  </Step>
+  <Step title="Enforcement">
+    Switch to alert or block mode for deviations from baseline
+  </Step>
+</Steps>
+
+[Learn more about baselines →](/guides/building-baselines)
+
+### AI-Powered Insights
+
+The AI Insights engine analyzes incidents to:
+- Rank by severity and business impact
+- Suggest policy improvements
+- Auto-triage common patterns
+- Generate executive summaries
+
+[Learn more about AI insights →](/guides/ai-insights-and-auto-triage)
+
+## Deployment Models
+
+### CI/CD Integration
+
+```yaml
+# .github/workflows/build.yml
+steps:
+  - uses: garnet-labs/garnet-action@v1
+    with:
+      token: ${{ secrets.GARNET_TOKEN }}
+      policy_pack: ci-default
+```
+
+The sensor runs as part of your workflow and reports to Garnet Cloud.
+
+### Kubernetes DaemonSet
+
+```bash
+helm install garnet garnet/garnet \
+  --namespace security \
+  --set garnet.token=$GARNET_TOKEN
+```
+
+The sensor deploys to every node and monitors all pods.
+
+### Local Development
+
+```bash
+garnet run --sandbox -- npm test
+```
+
+Runs your command in a monitored sandbox for local testing.
+
+## Performance Impact
+
+Garnet is designed for production use:
+
+| Metric | Impact |
+|--------|--------|
+| CPU overhead | < 1% |
+| Memory overhead | ~50 MB per sensor |
+| Network latency | None (eBPF operates in-kernel) |
+| Build time increase | < 5 seconds (CI/CD setup) |
+
+## Security Model
+
+### Data Handling
+
+- **What is collected**: System call metadata, process trees, network destinations
+- **What is NOT collected**: Application data, environment variables, secrets
+- **Storage**: Events retained for 90 days (configurable)
+- **Encryption**: TLS in transit, AES-256 at rest
+
+### Privacy Controls
+
+You control what data leaves your environment:
+- Redact sensitive paths or arguments
+- Block egress of specific event types
+- Run in fully air-gapped mode (on-prem option)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Run a Fire Drill" icon="fire" href="/overview/quickstart">
+    See the full workflow in action
+  </Card>
+  <Card title="Explore Concepts" icon="book" href="/concepts/events-detections-incidents">
+    Deep dive into events, detections, and incidents
+  </Card>
+  <Card title="Install the Agent" icon="download" href="/installation/kubernetes-helm">
+    Deploy to your infrastructure
+  </Card>
+  <Card title="Write Custom Policies" icon="code" href="/guides/custom-policies">
+    Create rules for your specific use cases
+  </Card>
+</CardGroup>

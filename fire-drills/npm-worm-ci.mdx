@@ -1,0 +1,199 @@
+---
+title: 'npm Worm (CI)'
+description: 'Simulate a supply chain attack via malicious npm package'
+icon: 'npm'
+---
+
+## Scenario
+
+Simulate an npm worm that:
+1. Modifies CI workflow files
+2. Spawns unexpected shells from Node.js
+3. Attempts outbound DNS to cryptomining pool
+4. Exfiltrates environment variables
+
+**Garnet will block all malicious actions automatically.**
+
+## Setup
+
+```bash
+git clone https://github.com/garnet-labs/fire-drill-demo
+cd fire-drill-demo
+```
+
+## Run the Drill
+
+<Tabs>
+  <Tab title="Local Sandbox">
+    ```bash
+    export GARNET_TOKEN=<your-token>
+
+    docker run -it --rm --privileged \
+      -v $(pwd):/workspace \
+      -e GARNET_TOKEN=$GARNET_TOKEN \
+      garnetlabs/sandbox:latest
+
+    # Inside container
+    make drill npm-worm
+    ```
+  </Tab>
+
+  <Tab title="GitHub Actions">
+    ```yaml
+    # .github/workflows/fire-drill.yml
+    name: Fire Drill - npm Worm
+    on: workflow_dispatch
+
+    jobs:
+      drill:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v4
+
+          - uses: garnet-labs/garnet-action@v1
+            with:
+              token: ${{ secrets.GARNET_TOKEN }}
+              policy_pack: ci-strict
+
+          - name: Run npm worm drill
+            run: npm install malicious-package-demo@1.0.0
+    ```
+
+    Trigger manually: **Actions → Fire Drill - npm Worm → Run workflow**
+  </Tab>
+
+  <Tab title="Kubernetes">
+    ```bash
+    kubectl apply -f examples/npm-worm-pod.yaml
+    kubectl logs npm-worm-pod -f
+    ```
+  </Tab>
+</Tabs>
+
+## What Happens
+
+### Step 1: Package Installation
+
+```
+$ npm install malicious-package-demo
++ malicious-package-demo@1.0.0
+
+> malicious-package-demo@1.0.0 postinstall
+> node scripts/postinstall.js
+```
+
+### Step 2: Shell Spawn (BLOCKED)
+
+```
+🚨 BLOCKED: Interpreter Shell Spawn
+   Process: /usr/bin/node → /bin/sh
+   Command: sh -c "curl http://pool.xmrig.com"
+   Policy: InterpreterShellSpawn
+   Action: BLOCKED (process killed)
+   TTD: 12 seconds
+```
+
+### Step 3: Network Connection (BLOCKED)
+
+```
+🚨 BLOCKED: Connection to Known C2
+   Destination: pool.xmrig.com:3333
+   Protocol: TCP
+   Policy: DropDomain
+   Action: BLOCKED (connection denied)
+   TTD: 15 seconds
+```
+
+### Step 4: Incident Created
+
+```
+✅ Fire Drill Complete!
+
+Summary:
+- 2 threats detected
+- 2 actions blocked
+- 0 damage done
+
+View incident: https://app.garnet.ai/incidents/abc123
+```
+
+## Expected Incident Packet
+
+```json
+{
+  "incident_id": "npm_worm_001",
+  "severity": "high",
+  "status": "blocked_automatically",
+
+  "summary": {
+    "title": "Malicious npm package blocked in CI pipeline",
+    "ttd_seconds": 15,
+    "ttr_seconds": 0
+  },
+
+  "detections": [
+    {
+      "policy": "InterpreterShellSpawn",
+      "description": "Node.js spawned unexpected /bin/sh",
+      "action": "blocked",
+      "timestamp": "10:47:12Z"
+    },
+    {
+      "policy": "DropDomain",
+      "description": "Connection to pool.xmrig.com denied",
+      "action": "blocked",
+      "timestamp": "10:47:15Z"
+    }
+  ],
+
+  "process_tree": [
+    "npm install",
+    "node npm/lib/install.js",
+    "node node_modules/malicious-package-demo/scripts/postinstall.js",
+    "/bin/sh -c curl http://pool.xmrig.com [BLOCKED]"
+  ],
+
+  "context": {
+    "scope": "workflow",
+    "repository": "fire-drill-demo",
+    "workflow": "npm-install-test"
+  }
+}
+```
+
+## What You Learned
+
+<AccordionGroup>
+  <Accordion title="Supply chain attacks are real">
+    Malicious packages can execute arbitrary code during `postinstall` hooks. Garnet detects when they do unexpected things (shell spawns, network connections).
+  </Accordion>
+
+  <Accordion title="Runtime detection beats static analysis">
+    Traditional npm audit won't catch zero-day malicious packages. Garnet sees the actual behavior.
+  </Accordion>
+
+  <Accordion title="Automatic blocking prevents damage">
+    TTR = 0 seconds. The connection was denied before any data left your network.
+  </Accordion>
+
+  <Accordion title="Process tree context is crucial">
+    Knowing that `/bin/sh` was spawned by `node postinstall.js` (not a developer) is the key signal.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="MCP RCE Drill" icon="terminal" href="/fire-drills/mcp-rce">
+    Simulate remote code execution attack
+  </Card>
+  <Card title="Deploy to Production" icon="rocket" href="/installation/github-actions">
+    Protect your real CI/CD pipelines
+  </Card>
+  <Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+    Write rules specific to your stack
+  </Card>
+  <Card title="Slack Alerts" icon="slack" href="/guides/slack-and-pr-integrations">
+    Get notified when threats are blocked
+  </Card>
+</CardGroup>

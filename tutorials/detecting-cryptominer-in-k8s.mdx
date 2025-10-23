@@ -1,0 +1,67 @@
+---
+title: 'Detecting Cryptominers in K8s'
+description: 'Block cryptomining attacks in Kubernetes'
+icon: 'dharmachakra'
+---
+
+## Scenario
+
+A compromised container starts mining cryptocurrency.
+
+## Detection Strategy
+
+Cryptominers exhibit predictable patterns:
+1. **High CPU usage** (not detectable by Garnet)
+2. **Network connections to mining pools** (detectable!)
+3. **Unusual process names** (detectable!)
+
+## Policy
+
+```hcl
+policy "Block Cryptominer Network" {
+  type   = "network"
+  match  = network.destination.domain in [
+    "pool.xmrig.com",
+    "pool.minexmr.com",
+    "pool.supportxmr.com"
+  ]
+  action = "block"
+  scope  = "cluster:production"
+}
+
+policy "Suspicious Mining Process" {
+  type   = "process"
+  match  = process.name.contains("xmrig") || 
+           process.name.contains("minerd")
+  action = "block"
+}
+```
+
+## Test It
+
+Deploy a cryptominer pod:
+```bash
+kubectl run cryptominer --image=metal3d/xmrig
+```
+
+Garnet will:
+1. Detect connection to `pool.xmrig.com`
+2. Block connection
+3. Create incident
+4. Send alert
+
+## Result
+
+```
+🚨 BLOCKED: Cryptominer detected
+   Pod: cryptominer
+   Policy: BlockCryptominerNetwork
+   TTD: 2 seconds
+   TTR: 0 seconds
+```
+
+## Next Steps
+
+<Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+  Add more cryptominer detection rules
+</Card>

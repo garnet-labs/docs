@@ -1,0 +1,313 @@
+---
+title: '5-Minute Fire Drill'
+description: 'See Garnet block a real threat in under 5 minutes'
+icon: 'fire'
+---
+
+## Goal
+
+See Garnet detect and block malicious behavior in **under 5 minutes**.
+
+You'll simulate an npm worm attack that attempts to:
+1. Spawn an unexpected shell from a Node.js process
+2. Make an outbound connection to a cryptomining pool
+
+Garnet will **automatically block** both actions and create a detailed incident report.
+
+<Note>
+  This Fire Drill runs in a safe, isolated environment. No actual malware is executed.
+</Note>
+
+## Prerequisites
+
+<Steps>
+  <Step title="Docker installed">
+    Verify: `docker --version`
+  </Step>
+  <Step title="Helm 3.x installed (optional)">
+    Only needed for Kubernetes deployment. For local sandbox: not required.
+  </Step>
+  <Step title="Garnet API token">
+    Sign up at [app.garnet.ai](https://app.garnet.ai) to get your free trial token.
+  </Step>
+</Steps>
+
+## Quick Start (Local Sandbox)
+
+### 1. Clone the Fire Drill Demo Repo
+
+```bash
+git clone https://github.com/garnet-labs/fire-drill-demo
+cd fire-drill-demo
+```
+
+### 2. Start Garnet Sandbox
+
+```bash
+export GARNET_TOKEN=<your-api-token>
+
+# Start the Garnet sandbox environment
+docker run -it --rm \
+  --privileged \
+  -v $(pwd):/workspace \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+```
+
+<Info>
+  The `--privileged` flag is required for eBPF monitoring. The sandbox is isolated and doesn't access your host system.
+</Info>
+
+### 3. Run the Fire Drill
+
+Inside the sandbox container:
+
+```bash
+# Navigate to workspace
+cd /workspace
+
+# Run the npm worm simulation
+make drill npm-worm
+```
+
+**What happens**:
+
+```
+[Garnet] Starting npm-worm Fire Drill...
+[Garnet] Installing malicious package...
+npm install malicious-package@1.0.0
+
+> malicious-package@1.0.0 postinstall
+> node scripts/postinstall.js
+
+🚨 BLOCKED: Interpreter Shell Spawn
+   Process: /usr/bin/node → /bin/sh
+   Policy: InterpreterShellSpawn
+   Action: BLOCKED
+
+🚨 BLOCKED: Connection to Known C2
+   Destination: pool.xmrig.com:3333
+   Policy: DropDomain
+   Action: BLOCKED
+
+[Garnet] Fire Drill Complete!
+✅ 2 threats detected and blocked
+📊 View incident: https://app.garnet.ai/incidents/abc123
+```
+
+### 4. Investigate the Incident
+
+Click the incident URL or navigate to your [Garnet Dashboard](https://app.garnet.ai).
+
+You'll see:
+
+<Accordion title="Incident Details View">
+  **Summary**
+  - **Status**: Blocked automatically
+  - **Severity**: High
+  - **TTD (Time to Detect)**: 47 seconds
+  - **TTR (Time to Respond)**: 0 seconds (auto-blocked)
+
+  **Detection Timeline**
+  ```
+  00:00 - npm install started
+  00:12 - Package postinstall script executed
+  00:47 - Shell spawn detected → BLOCKED
+  00:48 - C2 connection attempt → BLOCKED
+  01:02 - Incident created
+  ```
+
+  **Matched Policies**
+  1. `InterpreterShellSpawn` - Prevent interpreters from spawning shells
+  2. `DropDomain` - Block known malicious domains
+
+  **Actions Taken**
+  - Process termination (SIGKILL)
+  - Network connection denied
+  - Incident ticket created
+  - Slack notification sent (if configured)
+</Accordion>
+
+### 5. Download the Incident Packet
+
+From the dashboard, click **Download Packet** to get a shareable investigation file:
+
+```json
+{
+  "incident_id": "abc123",
+  "timestamp": "2025-10-23T10:47:32Z",
+  "detections": [
+    {
+      "policy": "InterpreterShellSpawn",
+      "process_tree": [
+        "/usr/bin/npm install",
+        "/usr/bin/node scripts/postinstall.js",
+        "/bin/sh -c curl pool.xmrig.com"
+      ],
+      "action": "block",
+      "reason": "Unexpected shell spawn from Node.js interpreter"
+    },
+    {
+      "policy": "DropDomain",
+      "network": {
+        "destination": "pool.xmrig.com:3333",
+        "protocol": "tcp"
+      },
+      "action": "block",
+      "reason": "Domain matches cryptomining C2 list"
+    }
+  ],
+  "context": {
+    "scope": "workflow",
+    "repository": "fire-drill-demo",
+    "workflow": "npm-install-test"
+  },
+  "share_url": "https://garnet.ai/p/abc123"
+}
+```
+
+## Kubernetes Deployment (Optional)
+
+If you prefer to run this on a real Kubernetes cluster:
+
+### 1. Install Garnet Agent
+
+```bash
+helm repo add garnet https://helm.garnet.ai
+helm repo update
+
+helm install garnet garnet/garnet \
+  --namespace security \
+  --create-namespace \
+  --set garnet.token=$GARNET_TOKEN \
+  --set garnet.policyPack=fire-drill
+```
+
+### 2. Deploy the Fire Drill Pod
+
+```bash
+kubectl apply -f examples/npm-worm-pod.yaml
+```
+
+### 3. Watch the Detection
+
+```bash
+kubectl logs -n default npm-worm-pod -f
+```
+
+You'll see the same blocking behavior, but now in a real Kubernetes environment.
+
+## What You've Learned
+
+<AccordionGroup>
+  <Accordion title="Events → Detections → Incidents">
+    - **Events**: Raw eBPF signals (shell spawn, network connection)
+    - **Detections**: Policy matches (InterpreterShellSpawn, DropDomain)
+    - **Incidents**: Actionable security events requiring review or blocked automatically
+  </Accordion>
+
+  <Accordion title="Policies in Action">
+    Garnet policies define:
+    - **What to detect**: Process patterns, network destinations, file operations
+    - **How to respond**: Monitor, alert, or block
+    - **Where to apply**: Scopes (workflow, repo, cluster, namespace)
+  </Accordion>
+
+  <Accordion title="Time-to-Detection (TTD) & Time-to-Response (TTR)">
+    - **TTD**: How quickly Garnet identifies the threat (47s in this drill)
+    - **TTR**: How quickly action is taken (0s = automatic blocking)
+
+    These metrics help measure security program effectiveness.
+  </Accordion>
+
+  <Accordion title="Incident Packets">
+    Every incident generates a portable investigation file with:
+    - Full process tree and network activity
+    - Matched policies and actions taken
+    - Shareable public URL for collaboration
+  </Accordion>
+</AccordionGroup>
+
+## Next Fire Drills to Try
+
+<CardGroup cols={2}>
+  <Card title="MCP RCE Attack" icon="terminal" href="/fire-drills/mcp-rce">
+    Simulate remote code execution via Model Context Protocol
+  </Card>
+  <Card title="Rogue AI Agent" icon="robot" href="/fire-drills/rogue-agent-delete">
+    Block an AI agent attempting unauthorized file deletion
+  </Card>
+  <Card title="CI/CD Credential Theft" icon="key" href="/fire-drills/npm-worm-ci">
+    Detect exfiltration of GitHub tokens
+  </Card>
+  <Card title="Custom Fire Drill" icon="flask" href="/fire-drills/custom-firedrill-template">
+    Build your own attack scenario
+  </Card>
+</CardGroup>
+
+## Deploy to Production
+
+Ready to protect your real infrastructure?
+
+<Steps>
+  <Step title="Choose deployment model">
+    [Kubernetes](/installation/kubernetes-helm) | [GitHub Actions](/installation/github-actions) | [Local](/installation/local-sandbox)
+  </Step>
+  <Step title="Configure policies">
+    Start with [baseline learning](/guides/building-baselines) or use pre-built [policy packs](/concepts/policies-and-actions)
+  </Step>
+  <Step title="Set up integrations">
+    [Slack alerts](/guides/slack-and-pr-integrations), [PR checks](/guides/slack-and-pr-integrations), [SIEM export](/guides/exporting-reports-and-packets)
+  </Step>
+  <Step title="Book a pilot">
+    Get 1:1 support for your first 30 days → [garnet.ai/pilot](https://garnet.ai/pilot)
+  </Step>
+</Steps>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Sandbox fails to start">
+    **Error**: `docker: permission denied`
+
+    **Solution**: Add your user to the docker group:
+    ```bash
+    sudo usermod -aG docker $USER
+    newgrp docker
+    ```
+  </Accordion>
+
+  <Accordion title="No detections appearing">
+    **Check**:
+    1. Verify API token: `echo $GARNET_TOKEN`
+    2. Check network connectivity: `curl -I https://api.garnet.ai`
+    3. View sensor logs: `docker logs <container-id>`
+  </Accordion>
+
+  <Accordion title="Drill completes but nothing blocked">
+    **Likely cause**: Policy pack not active
+
+    **Solution**: In the dashboard, go to **Settings → Policies** and ensure `fire-drill` pack is enabled.
+  </Accordion>
+</AccordionGroup>
+
+Need help? [Contact support →](/faq-support/contact-and-support)
+
+## Share Your Results
+
+Copy your incident link and share it with your team! Every Fire Drill incident gets a public URL like:
+
+`https://garnet.ai/p/abc123`
+
+This is perfect for:
+- Security reviews and demos
+- Onboarding new team members
+- Proving ROI to leadership
+
+---
+
+<Card title="🎯 Challenge: Complete all 4 Fire Drills" icon="trophy">
+  Run all scenarios in the Fire Drills section and get a feel for different attack patterns.
+
+  [Browse all drills →](/fire-drills/npm-worm-ci)
+</Card>

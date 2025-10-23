@@ -1,0 +1,73 @@
+---
+title: 'Policy Syntax'
+description: 'Complete policy language reference'
+icon: 'book'
+---
+
+## Policy Structure
+
+```hcl
+policy "POLICY_NAME" {
+  type        = "process" | "network" | "file" | "container"
+  match       = EXPRESSION
+  action      = "monitor" | "alert" | "block"
+  scope       = SCOPE_STRING
+  severity    = "info" | "low" | "medium" | "high" | "critical"
+  description = "Human-readable explanation"
+  tags        = ["tag1", "tag2"]
+  enabled     = true | false
+}
+```
+
+## Match Expression Syntax
+
+Uses CEL (Common Expression Language).
+
+### Operators
+
+| Operator | Description | Example |
+|----------|-------------|---------|
+| `==` | Equals | `process.name == "/bin/sh"` |
+| `!=` | Not equals | `file.mode != "0644"` |
+| `in` | In list | `port in [22, 23, 3389]` |
+| `&&` | Logical AND | `a && b` |
+| `\|\|` | Logical OR | `a \|\| b` |
+| `!` | Logical NOT | `!baseline_approved(domain)` |
+| `.contains()` | String contains | `path.contains(".ssh")` |
+| `.startsWith()` | String prefix | `ip.startsWith("192.168.")` |
+| `.matches()` | Regex match | `name.matches(".*\\.sh$")` |
+
+### Available Fields
+
+See [Detection Fields Reference](/reference/detection-fields).
+
+## Built-In Functions
+
+| Function | Description |
+|----------|-------------|
+| `exec_from_interpreter()` | Shell spawned from script language |
+| `is_cryptominer()` | Known mining patterns |
+| `privilege_escalation()` | UID/GID changes |
+| `baseline_approved(x)` | In learned baseline |
+| `hidden_elf()` | Binary in unusual location |
+
+## Scope Syntax
+
+```hcl
+scope = "global"
+scope = "cluster:CLUSTER_NAME"
+scope = "namespace:NAMESPACE"
+scope = "repo:ORG/REPO"
+scope = "repo:ORG/REPO,branch:BRANCH"
+scope = "workflow"
+```
+
+## Examples
+
+See [Custom Policies Guide](/guides/custom-policies) for real-world examples.
+
+## Next Steps
+
+<Card title="Detection Fields" icon="table" href="/reference/detection-fields">
+  All available fields for matching
+</Card>

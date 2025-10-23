@@ -1,0 +1,99 @@
+---
+title: 'Exporting Reports & Packets'
+description: 'Share security data with stakeholders'
+icon: 'file-export'
+---
+
+## Incident Packets
+
+Every incident generates a portable investigation file.
+
+### Download Packet
+
+```bash
+# Via dashboard
+Incidents → Select incident → Download Packet
+
+# Via API
+curl https://api.garnet.ai/v1/incidents/abc123/packet \
+  -H "Authorization: Bearer $TOKEN" \
+  -o incident-abc123.json
+```
+
+### Packet Contents
+
+```json
+{
+  "incident_id": "abc123",
+  "summary": {...},
+  "detections": [...],
+  "timeline": [...],
+  "process_tree": [...],
+  "network_activity": [...],
+  "file_operations": [...],
+  "context": {...}
+}
+```
+
+Use for:
+- **Security reviews**
+- **Compliance audits**
+- **Incident response handoff**
+
+## Weekly Reports
+
+Generate executive summaries automatically.
+
+```bash
+garnet reports generate \
+  --type weekly \
+  --scope cluster:production \
+  --email security-team@company.com
+```
+
+**Example report**:
+```
+Garnet Weekly Security Report
+Week of Oct 16-22, 2025
+
+Summary:
+• 147 incidents detected
+• 125 blocked automatically (85%)
+• 22 required manual review
+• 3 false positives (2%)
+
+Top Threats:
+1. Cryptomining attempts: 45 blocked
+2. Supply chain attacks: 12 blocked
+3. Container escape attempts: 3 blocked
+
+TTD/TTR Performance:
+• Median TTD: 32 seconds
+• Median TTR: 0 seconds (auto-block)
+
+Recommendations:
+• Enable strict mode for staging environment
+• Review whitelist for npm-registry.org
+```
+
+## SIEM Export
+
+Send events to your existing security stack.
+
+```yaml
+integrations:
+  siem:
+    type: splunk
+    endpoint: https://splunk.company.com:8088
+    token: $SPLUNK_HEC_TOKEN
+    
+    filter:
+      - severity: [high, critical]
+      - action: blocked
+```
+
+## Next Steps
+
+<Card title="API Reference" icon="code" href="/reference/rest-api">
+  Programmatic access to all data
+</Card>

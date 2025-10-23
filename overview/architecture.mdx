@@ -1,0 +1,323 @@
+---
+title: 'Architecture'
+description: 'Technical architecture and system design of Garnet'
+---
+
+## System Architecture
+
+Garnet consists of three primary layers working together to provide runtime security:
+
+```
+┌─────────────────────────────────────────────────────┐
+│                  Garnet Cloud                       │
+│  (Control Plane, Policy Management, Dashboard)      │
+└─────────────────────────────────────────────────────┘
+                        ▲
+                        │ HTTPS/gRPC
+                        │
+┌─────────────────────────────────────────────────────┐
+│              Event Processing Layer                  │
+│  (Detection Engine, Context Enrichment, AI)         │
+└─────────────────────────────────────────────────────┘
+                        ▲
+                        │ Event Stream
+                        │
+┌─────────────────────────────────────────────────────┐
+│            eBPF Sensor (Jibril)                     │
+│  (Kernel Hooks, System Call Interception)          │
+└─────────────────────────────────────────────────────┘
+```
+
+## Component Details
+
+### eBPF Sensor (Jibril)
+
+**Purpose**: Kernel-level monitoring and enforcement agent
+
+**Technology**: Extended Berkeley Packet Filter (eBPF)
+
+**Key Features**:
+- Runs in kernel space for minimal overhead
+- Observes system calls without code modification
+- Can block actions before execution
+- Enriches events with process context
+
+**Deployment Options**:
+- Kubernetes DaemonSet (one per node)
+- GitHub Actions runner
+- Standalone binary (local development)
+- Sidecar container (per-pod isolation)
+
+**What it Monitors**:
+
+<Tabs>
+  <Tab title="Process">
+    - `execve`, `fork`, `clone`
+    - Shell spawning patterns
+    - Interpreter execution
+    - Permission escalation attempts
+  </Tab>
+  <Tab title="Network">
+    - DNS queries
+    - TCP/UDP connections
+    - HTTP/HTTPS requests
+    - Outbound connection attempts
+  </Tab>
+  <Tab title="File System">
+    - File read/write/execute
+    - Permission changes
+    - Directory traversal
+    - Sensitive file access
+  </Tab>
+  <Tab title="Container">
+    - Image pulls and modifications
+    - Runtime configuration changes
+    - Escape attempts
+    - Resource limit violations
+  </Tab>
+</Tabs>
+
+### Event Processing Layer
+
+**Purpose**: Transform raw events into actionable detections
+
+**Components**:
+
+1. **Event Ingest**
+   - High-throughput message queue
+   - Handles 10K+ events/sec per node
+   - Automatic batching and compression
+
+2. **Context Enrichment**
+   - Add process tree relationships
+   - Inject Kubernetes metadata
+   - Correlate with CI/CD workflow data
+   - Geo-locate network destinations
+
+3. **Detection Engine**
+   - Evaluate events against policies
+   - Support for CEL (Common Expression Language)
+   - Custom function library for security patterns
+   - Real-time rule updates
+
+4. **Action Executor**
+   - Send block commands to sensors
+   - Trigger alert webhooks
+   - Create incident records
+   - Generate audit logs
+
+### Garnet Cloud (Control Plane)
+
+**Purpose**: Centralized management and analysis platform
+
+**Core Services**:
+
+<AccordionGroup>
+  <Accordion title="Dashboard & UI">
+    - Real-time incident feed
+    - Detection timeline visualization
+    - Policy editor with syntax validation
+    - Incident investigation workspace
+    - Executive summary reports
+  </Accordion>
+
+  <Accordion title="Policy Management">
+    - Policy versioning and rollback
+    - Scope-based policy assignment
+    - Policy pack templates (CI, K8s, AI)
+    - Dry-run mode for testing
+  </Accordion>
+
+  <Accordion title="AI Insights Engine">
+    - Severity scoring and ranking
+    - Auto-triage common patterns
+    - Policy optimization recommendations
+    - Anomaly detection and drift analysis
+  </Accordion>
+
+  <Accordion title="Integrations">
+    - Slack, PagerDuty, Jira
+    - GitHub PR checks and comments
+    - SIEM export (Splunk, Datadog)
+    - Webhook notifications
+  </Accordion>
+</AccordionGroup>
+
+## Data Flow
+
+### Event Collection Flow
+
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant Kernel as Linux Kernel
+    participant eBPF as eBPF Sensor
+    participant Cloud as Garnet Cloud
+
+    App->>Kernel: System call (e.g., connect())
+    Kernel->>eBPF: eBPF hook triggered
+    eBPF->>eBPF: Enrich with context
+    eBPF->>Cloud: Send event (batched)
+    Cloud->>Cloud: Policy evaluation
+    Cloud-->>eBPF: Action (allow/block)
+    eBPF-->>Kernel: Return decision
+    Kernel-->>App: Proceed or deny
+```
+
+### Policy Update Flow
+
+```mermaid
+sequenceDiagram
+    participant User as User (Dashboard)
+    participant Cloud as Garnet Cloud
+    participant eBPF as eBPF Sensors
+
+    User->>Cloud: Update policy
+    Cloud->>Cloud: Validate & version
+    Cloud->>eBPF: Push policy update
+    eBPF->>eBPF: Load new rules
+    eBPF-->>Cloud: Acknowledge
+    Cloud-->>User: Policy active
+```
+
+## Scaling Architecture
+
+### Horizontal Scaling
+
+**Sensors**: Scale with your infrastructure
+- Kubernetes: One DaemonSet pod per node
+- CI/CD: One sensor per runner/workflow
+- Auto-scaling supported
+
+**Cloud Services**: Multi-region, auto-scaled
+- Event ingest: Partitioned by customer + region
+- Detection engine: Stateless, scale on queue depth
+- Storage: Time-series DB with automatic sharding
+
+### Performance Characteristics
+
+| Component | Throughput | Latency |
+|-----------|-----------|---------|
+| eBPF Sensor | 100K events/sec | < 1ms per event |
+| Event Ingest | 1M events/sec | < 50ms p99 |
+| Detection Engine | 500K evaluations/sec | < 100ms p99 |
+| Block Action | N/A | < 5ms (local enforcement) |
+
+## High Availability
+
+### Sensor Resilience
+
+- **Local buffering**: Events queued if cloud unreachable
+- **Fail-open mode**: Continue without blocking if policy fetch fails (configurable)
+- **Fail-closed mode**: Block unknown behavior if cloud unreachable (optional)
+
+### Cloud Resilience
+
+- **Multi-region deployment**: Active-active across 3+ regions
+- **Database replication**: Cross-region with automatic failover
+- **Policy caching**: Sensors cache policies for 24h
+- **Status monitoring**: https://status.garnet.ai
+
+## Security & Compliance
+
+### Threat Model
+
+**Protected Against**:
+- Supply chain attacks (malicious dependencies)
+- Runtime exploits and zero-days
+- Insider threats and credential theft
+- Container breakout attempts
+- Data exfiltration
+
+**NOT Protected Against**:
+- Application logic bugs (use SAST/DAST)
+- Social engineering attacks
+- Physical access to infrastructure
+- Compromised eBPF sensor (kernel compromise)
+
+### Compliance Features
+
+<CardGroup cols={2}>
+  <Card title="SOC 2 Type II" icon="shield-check">
+    Annual audit of security controls
+  </Card>
+  <Card title="GDPR Compliant" icon="scale-balanced">
+    Data residency and right-to-erasure
+  </Card>
+  <Card title="ISO 27001" icon="certificate">
+    Information security management
+  </Card>
+  <Card title="Audit Logging" icon="file-lines">
+    Immutable audit trail for all actions
+  </Card>
+</CardGroup>
+
+### Data Retention
+
+| Data Type | Retention | Configurable |
+|-----------|-----------|--------------|
+| Events | 90 days | Yes (30-365 days) |
+| Incidents | 1 year | Yes (90 days-5 years) |
+| Policies | Forever (versioned) | No |
+| Audit logs | 7 years | No |
+
+## Deployment Topologies
+
+### Cloud-Native (SaaS)
+
+```
+Your Infrastructure → eBPF Sensors → Garnet Cloud (SaaS)
+```
+
+**Best for**: Quick setup, automatic updates, minimal ops
+
+### Hybrid (Cloud + On-Prem Storage)
+
+```
+Your Infrastructure → eBPF Sensors → Garnet Cloud
+                                    ↓
+                              Your SIEM/Storage
+```
+
+**Best for**: Compliance requirements, existing security stack
+
+### Air-Gapped (Fully On-Premises)
+
+```
+Your Infrastructure → eBPF Sensors → Garnet On-Prem Cluster
+```
+
+**Best for**: Regulated industries, zero external dependencies
+
+[Learn more about air-gapped deployments →](/installation/airgapped-environments)
+
+## Technology Stack
+
+### eBPF Sensor
+
+- **Language**: C (eBPF programs), Go (userspace agent)
+- **Dependencies**: Linux kernel 5.4+
+- **Size**: ~15 MB binary, ~50 MB runtime memory
+
+### Cloud Services
+
+- **Languages**: Go (backend), TypeScript (frontend)
+- **Infrastructure**: Kubernetes, Kafka, PostgreSQL, ClickHouse
+- **Observability**: Prometheus, Grafana, OpenTelemetry
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Deploy the Sensor" icon="download" href="/installation/kubernetes-helm">
+    Install Garnet on your infrastructure
+  </Card>
+  <Card title="Understand Policies" icon="list-check" href="/concepts/policies-and-actions">
+    Learn how to configure detection rules
+  </Card>
+  <Card title="Performance Tuning" icon="gauge-high" href="/guides/building-baselines">
+    Optimize for your workload
+  </Card>
+  <Card title="API Reference" icon="code" href="/reference/rest-api">
+    Integrate with your tools
+  </Card>
+</CardGroup>

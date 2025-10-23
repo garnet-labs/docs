@@ -1,0 +1,445 @@
+---
+title: 'Kubernetes (Helm)'
+description: 'Install Garnet on Kubernetes using Helm charts'
+icon: 'dharmachakra'
+---
+
+## Overview
+
+Deploy Garnet to your Kubernetes cluster using Helm. The sensor runs as a DaemonSet (one pod per node) to monitor all workloads.
+
+**What you'll get**:
+- Runtime threat detection for all pods
+- Automatic blocking of malicious behavior
+- Centralized policy management
+- Integration with your existing K8s workflows
+
+## Prerequisites
+
+<Steps>
+  <Step title="Kubernetes cluster">
+    Version 1.20+ with Linux kernel 5.4+
+  </Step>
+  <Step title="Helm 3.x installed">
+    `helm version --short`
+  </Step>
+  <Step title="kubectl access">
+    Cluster admin permissions
+  </Step>
+  <Step title="Garnet API token">
+    Get yours at [app.garnet.ai](https://app.garnet.ai)
+  </Step>
+</Steps>
+
+## Installation
+
+### 1. Add the Garnet Helm Repository
+
+```bash
+helm repo add garnet https://helm.garnet.ai
+helm repo update
+```
+
+### 2. Create a Namespace
+
+```bash
+kubectl create namespace garnet-system
+```
+
+### 3. Install the Chart
+
+<CodeGroup>
+
+```bash Basic
+helm install garnet garnet/garnet \
+  --namespace garnet-system \
+  --set garnet.token=$GARNET_TOKEN
+```
+
+```bash With Policy Pack
+helm install garnet garnet/garnet \
+  --namespace garnet-system \
+  --set garnet.token=$GARNET_TOKEN \
+  --set garnet.policyPack=kubernetes-default
+```
+
+```bash Production Settings
+helm install garnet garnet/garnet \
+  --namespace garnet-system \
+  --set garnet.token=$GARNET_TOKEN \
+  --set garnet.policyPack=kubernetes-production \
+  --set resources.limits.memory=512Mi \
+  --set resources.limits.cpu=500m \
+  --set tolerations[0].operator=Exists
+```
+
+</CodeGroup>
+
+<Info>
+  The default policy pack enables monitoring mode. Switch to `kubernetes-production` for enforcement.
+</Info>
+
+### 4. Verify Installation
+
+```bash
+# Check DaemonSet status
+kubectl get daemonset -n garnet-system
+
+# Expected output:
+# NAME     DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE
+# garnet   3         3         3       3            3
+
+# Check pod logs
+kubectl logs -n garnet-system -l app=garnet --tail=50
+```
+
+You should see:
+```
+[INFO] Garnet sensor starting...
+[INFO] Kernel version: 5.15.0 (compatible)
+[INFO] Connected to Garnet Cloud
+[INFO] Loaded 24 policies from pack: kubernetes-default
+[INFO] Sensor ready
+```
+
+### 5. Test with a Fire Drill
+
+Deploy a test pod to verify detection:
+
+```bash
+kubectl apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: fire-drill-test
+  namespace: default
+spec:
+  containers:
+  - name: test
+    image: nicolaka/netshoot:latest
+    command: ["sh", "-c", "curl http://pool.xmrig.com && sleep 3600"]
+EOF
+```
+
+Check the Garnet dashboard - you should see a blocked connection to `pool.xmrig.com`.
+
+## Configuration Options
+
+### Common Settings
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `garnet.token` | Your Garnet API token | **(required)** |
+| `garnet.policyPack` | Policy pack to use | `kubernetes-default` |
+| `garnet.cloudUrl` | Garnet Cloud endpoint | `https://api.garnet.ai` |
+| `garnet.region` | Data residency region | `us-east-1` |
+
+### Resource Limits
+
+```yaml
+# values.yaml
+resources:
+  limits:
+    memory: 512Mi
+    cpu: 500m
+  requests:
+    memory: 128Mi
+    cpu: 100m
+```
+
+### Node Selectors & Tolerations
+
+<CodeGroup>
+
+```yaml Only monitor specific nodes
+nodeSelector:
+  security-monitoring: enabled
+```
+
+```yaml Monitor all nodes including master
+tolerations:
+- operator: Exists
+```
+
+```yaml Custom tolerations
+tolerations:
+- key: "node-role.kubernetes.io/control-plane"
+  operator: "Exists"
+  effect: "NoSchedule"
+```
+
+</CodeGroup>
+
+### Policy Configuration
+
+```yaml
+garnet:
+  policyPack: kubernetes-production
+
+  # Override specific policies
+  policies:
+    - name: "BlockCryptoMiners"
+      action: block
+      scope: cluster
+
+    - name: "SuspiciousNetworkEgress"
+      action: alert
+      scope: namespace:production
+```
+
+### Namespace Scoping
+
+Monitor only specific namespaces:
+
+```yaml
+garnet:
+  namespaceScope:
+    include:
+      - production
+      - staging
+    exclude:
+      - kube-system
+      - garnet-system
+```
+
+## Advanced Deployment
+
+### Multi-Cluster Setup
+
+Deploy to multiple clusters and manage centrally:
+
+```bash
+# Cluster 1 (Production)
+helm install garnet garnet/garnet \
+  --namespace garnet-system \
+  --set garnet.token=$GARNET_TOKEN \
+  --set garnet.clusterName=prod-us-east \
+  --set garnet.policyPack=kubernetes-production
+
+# Cluster 2 (Staging)
+helm install garnet garnet/garnet \
+  --namespace garnet-system \
+  --set garnet.token=$GARNET_TOKEN \
+  --set garnet.clusterName=staging-us-east \
+  --set garnet.policyPack=kubernetes-staging
+```
+
+All clusters report to a single Garnet dashboard with cluster context.
+
+### High-Availability Configuration
+
+```yaml
+# values-ha.yaml
+replicas: 3  # For stateful components
+
+affinity:
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+    - labelSelector:
+        matchExpressions:
+        - key: app
+          operator: In
+          values:
+          - garnet
+      topologyKey: kubernetes.io/hostname
+
+resources:
+  limits:
+    memory: 1Gi
+    cpu: 1000m
+
+persistence:
+  enabled: true
+  size: 10Gi
+```
+
+```bash
+helm install garnet garnet/garnet \
+  --namespace garnet-system \
+  -f values-ha.yaml
+```
+
+### Private Container Registry
+
+If pulling images from a private registry:
+
+```yaml
+image:
+  repository: your-registry.io/garnet/sensor
+  tag: v1.5.0
+  pullPolicy: IfNotPresent
+
+imagePullSecrets:
+  - name: garnet-registry-secret
+```
+
+```bash
+kubectl create secret docker-registry garnet-registry-secret \
+  --namespace garnet-system \
+  --docker-server=your-registry.io \
+  --docker-username=<username> \
+  --docker-password=<password>
+```
+
+## Upgrading
+
+### Minor Version Upgrade
+
+```bash
+helm repo update
+helm upgrade garnet garnet/garnet \
+  --namespace garnet-system \
+  --reuse-values
+```
+
+### Major Version Upgrade
+
+```bash
+# Check for breaking changes
+helm show notes garnet/garnet
+
+# Perform upgrade with new values
+helm upgrade garnet garnet/garnet \
+  --namespace garnet-system \
+  -f values.yaml
+```
+
+### Rollback
+
+```bash
+# View release history
+helm history garnet -n garnet-system
+
+# Rollback to previous version
+helm rollback garnet -n garnet-system
+```
+
+## Monitoring & Health Checks
+
+### Prometheus Metrics
+
+Garnet exposes Prometheus-compatible metrics on `:9090/metrics`:
+
+```yaml
+# ServiceMonitor for Prometheus Operator
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: garnet
+  namespace: garnet-system
+spec:
+  selector:
+    matchLabels:
+      app: garnet
+  endpoints:
+  - port: metrics
+```
+
+**Key metrics**:
+- `garnet_events_total` - Events processed
+- `garnet_detections_total` - Detections matched
+- `garnet_blocks_total` - Actions blocked
+- `garnet_cpu_usage_percent` - Sensor CPU usage
+- `garnet_memory_bytes` - Sensor memory usage
+
+### Health Endpoints
+
+```bash
+# Liveness probe
+curl http://localhost:8080/healthz
+
+# Readiness probe
+curl http://localhost:8080/ready
+```
+
+These are configured automatically in the Helm chart.
+
+## Uninstallation
+
+```bash
+# Remove the Helm release
+helm uninstall garnet -n garnet-system
+
+# Remove the namespace (optional)
+kubectl delete namespace garnet-system
+```
+
+<Warning>
+  This will stop all monitoring. Ensure you've exported any important incident data first.
+</Warning>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="DaemonSet pods not starting">
+    **Check kernel version**:
+    ```bash
+    kubectl debug node/<node-name> -it --image=ubuntu
+    uname -r  # Should be 5.4+
+    ```
+
+    **Check privileged mode**:
+    ```bash
+    kubectl describe daemonset garnet -n garnet-system
+    # Look for: securityContext.privileged: true
+    ```
+  </Accordion>
+
+  <Accordion title="Sensor can't connect to Garnet Cloud">
+    **Check network policies**:
+    ```bash
+    kubectl exec -n garnet-system <pod-name> -- curl -I https://api.garnet.ai
+    ```
+
+    **Verify API token**:
+    ```bash
+    kubectl get secret garnet-token -n garnet-system -o jsonpath='{.data.token}' | base64 -d
+    ```
+  </Accordion>
+
+  <Accordion title="High CPU/memory usage">
+    **Check event volume**:
+    ```bash
+    kubectl logs -n garnet-system <pod-name> | grep "events/sec"
+    ```
+
+    If > 50K events/sec, consider:
+    - Filtering noisy namespaces
+    - Adjusting policy scopes
+    - Increasing resource limits
+  </Accordion>
+
+  <Accordion title="Policies not updating">
+    **Force policy refresh**:
+    ```bash
+    kubectl rollout restart daemonset/garnet -n garnet-system
+    ```
+
+    Policies are cached for 5 minutes by default.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Configure Policies" icon="list-check" href="/concepts/policies-and-actions">
+    Customize detection rules for your workloads
+  </Card>
+  <Card title="Build Baselines" icon="chart-line" href="/guides/building-baselines">
+    Learn normal behavior to reduce false positives
+  </Card>
+  <Card title="Set Up Alerts" icon="bell" href="/guides/slack-and-pr-integrations">
+    Integrate with Slack, PagerDuty, and more
+  </Card>
+  <Card title="Run a Fire Drill" icon="fire" href="/fire-drills/npm-worm-ci">
+    Test your deployment with a simulated attack
+  </Card>
+</CardGroup>
+
+## Support
+
+Need help with your Kubernetes deployment?
+
+- **Documentation**: [Troubleshooting guide](/faq-support/troubleshooting)
+- **Community**: [Slack channel](https://garnet.ai/community)
+- **Enterprise support**: [Contact us](/faq-support/contact-and-support)

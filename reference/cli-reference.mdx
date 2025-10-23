@@ -1,0 +1,128 @@
+---
+title: 'CLI Reference'
+description: 'Complete command-line interface documentation'
+icon: 'terminal'
+---
+
+## Installation
+
+```bash
+# macOS
+brew install garnet-labs/tap/garnet
+
+# Linux
+curl -sSL https://get.garnet.ai | bash
+
+# Windows (WSL)
+curl -sSL https://get.garnet.ai | bash
+```
+
+## Global Flags
+
+| Flag | Description | Example |
+|------|-------------|---------|
+| `--token` | API token | `garnet --token $TOKEN ...` |
+| `--debug` | Enable debug logging | `garnet --debug run ...` |
+| `--format` | Output format (json, yaml, table) | `garnet policy list --format json` |
+
+## Commands
+
+### `garnet run`
+
+Run a command with Garnet monitoring.
+
+```bash
+garnet run [--sandbox] -- COMMAND
+```
+
+**Examples**:
+```bash
+garnet run --sandbox -- npm install
+garnet run -- pytest
+garnet run --sandbox --policy-pack ci-strict -- ./build.sh
+```
+
+### `garnet policy`
+
+Manage detection policies.
+
+```bash
+# List policies
+garnet policy list
+
+# Test a policy
+garnet policy test my-policy.hcl -- npm install
+
+# Apply a policy
+garnet policy apply my-policy.hcl --scope cluster:prod
+
+# Remove a policy
+garnet policy remove my-policy --scope cluster:prod
+```
+
+### `garnet baseline`
+
+Build and manage baselines.
+
+```bash
+# Collect baseline data
+garnet baseline collect --duration 7d --scope cluster:prod
+
+# Build baseline policy
+garnet baseline build --output baseline-prod.hcl
+
+# Apply baseline
+garnet policy apply baseline-prod.hcl
+```
+
+### `garnet incidents`
+
+View and manage incidents.
+
+```bash
+# List incidents
+garnet incidents list --last 7d
+
+# View incident details
+garnet incidents get abc123
+
+# Download packet
+garnet incidents download abc123 -o incident.json
+```
+
+### `garnet metrics`
+
+View security metrics.
+
+```bash
+# TTD/TTR metrics
+garnet metrics ttd-ttr --last 30d
+
+# Detection volume
+garnet metrics volume --scope cluster:prod
+
+# Policy effectiveness
+garnet metrics policies --top 10
+```
+
+## Configuration File
+
+Create `~/.garnet/config.yaml`:
+
+```yaml
+token: your-api-token
+cloud_url: https://api.garnet.ai
+default_scope: cluster:production
+format: table
+```
+
+Now you can omit flags:
+```bash
+garnet policy list  # Uses config defaults
+```
+
+## Next Steps
+
+<Card title="REST API Reference" icon="code" href="/reference/rest-api">
+  Programmatic access to Garnet
+</Card>

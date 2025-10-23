@@ -1,0 +1,121 @@
+---
+title: 'REST API'
+description: 'Programmatic access to Garnet'
+icon: 'code'
+---
+
+## Authentication
+
+All API requests require a bearer token:
+
+```bash
+curl https://api.garnet.ai/v1/incidents \
+  -H "Authorization: Bearer $GARNET_TOKEN"
+```
+
+## Base URL
+
+```
+https://api.garnet.ai/v1
+```
+
+## Endpoints
+
+### Incidents
+
+**List incidents**
+```http
+GET /incidents?start=2025-10-01&end=2025-10-31&severity=high
+```
+
+**Get incident details**
+```http
+GET /incidents/:id
+```
+
+**Download incident packet**
+```http
+GET /incidents/:id/packet
+```
+
+### Policies
+
+**List policies**
+```http
+GET /policies?scope=cluster:production
+```
+
+**Create policy**
+```http
+POST /policies
+Content-Type: application/json
+
+{
+  "name": "BlockCryptoMiners",
+  "type": "network",
+  "match": "is_cryptominer()",
+  "action": "block",
+  "scope": "cluster:production"
+}
+```
+
+**Update policy**
+```http
+PUT /policies/:id
+```
+
+**Delete policy**
+```http
+DELETE /policies/:id
+```
+
+### Metrics
+
+**TTD/TTR metrics**
+```http
+GET /metrics/ttd-ttr?start=2025-10-01&end=2025-10-31&scope=cluster:prod
+```
+
+Response:
+```json
+{
+  "ttd": {"p50": 32, "p95": 134},
+  "ttr": {"p50": 0, "p95": 450}
+}
+```
+
+## Webhooks
+
+Subscribe to events:
+
+```http
+POST /webhooks
+Content-Type: application/json
+
+{
+  "url": "https://your-app.com/webhook",
+  "events": ["incident.created", "incident.blocked"],
+  "severity_filter": ["high", "critical"]
+}
+```
+
+**Webhook payload**:
+```json
+{
+  "event": "incident.created",
+  "incident_id": "abc123",
+  "severity": "high",
+  "summary": {...}
+}
+```
+
+## Rate Limits
+
+- **100 requests/minute** (per token)
+- **1000 requests/hour**
+
+## Next Steps
+
+<Card title="Integration Webhooks" icon="webhook" href="/reference/integration-webhooks">
+  Set up automated notifications
+</Card>

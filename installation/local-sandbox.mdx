@@ -1,0 +1,470 @@
+---
+title: 'Local Sandbox'
+description: 'Run Garnet on your local machine for testing and development'
+icon: 'laptop-code'
+---
+
+## Overview
+
+The Garnet local sandbox lets you:
+- Test policies before deploying to production
+- Debug custom detection rules
+- Run Fire Drills locally
+- Develop integrations against a real Garnet environment
+
+**What you'll get**:
+- Isolated Docker environment with eBPF monitoring
+- Full Garnet sensor capabilities
+- Real-time connection to Garnet Cloud for dashboard access
+
+## Prerequisites
+
+<Steps>
+  <Step title="Docker installed">
+    Version 20.10+
+    ```bash
+    docker --version
+    ```
+  </Step>
+  <Step title="Linux or macOS">
+    Windows requires WSL2 with kernel 5.4+
+  </Step>
+  <Step title="Garnet API token">
+    Get yours at [app.garnet.ai](https://app.garnet.ai)
+  </Step>
+</Steps>
+
+<Warning>
+  The sandbox requires `--privileged` mode for eBPF. It's isolated and safe for local development, but review your organization's security policies before use.
+</Warning>
+
+## Quick Start
+
+### Method 1: Docker Run (Fastest)
+
+```bash
+export GARNET_TOKEN=<your-api-token>
+
+docker run -it --rm \
+  --privileged \
+  -v $(pwd):/workspace \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+```
+
+You'll drop into a monitored shell where all activity is sent to Garnet Cloud.
+
+**Try it out**:
+```bash
+# Inside the sandbox
+curl http://example.com
+# → Logged as network event
+
+npm install express
+# → All npm activity monitored
+
+node malicious-script.js
+# → Blocked if matches policy
+```
+
+### Method 2: Garnet CLI
+
+```bash
+# Install the CLI
+brew install garnet-labs/tap/garnet
+
+# Or with curl
+curl -sSL https://get.garnet.ai | bash
+
+# Run a command in monitored sandbox
+garnet run --sandbox -- npm install
+garnet run --sandbox -- pytest
+```
+
+The CLI handles Docker and token management automatically.
+
+## Configuration
+
+### Sandbox Options
+
+<CodeGroup>
+
+```bash Basic
+docker run -it --rm \
+  --privileged \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+```
+
+```bash Custom policy pack
+docker run -it --rm \
+  --privileged \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  -e GARNET_POLICY_PACK=dev-strict \
+  garnetlabs/sandbox:latest
+```
+
+```bash Mount local code
+docker run -it --rm \
+  --privileged \
+  -v $(pwd):/workspace \
+  -w /workspace \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+```
+
+```bash Persist data
+docker run -it --rm \
+  --privileged \
+  -v garnet-data:/var/lib/garnet \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+```
+
+</CodeGroup>
+
+### Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `GARNET_TOKEN` | API token | **(required)** |
+| `GARNET_POLICY_PACK` | Policy pack to use | `sandbox-default` |
+| `GARNET_CLOUD_URL` | Garnet Cloud endpoint | `https://api.garnet.ai` |
+| `GARNET_SCOPE` | Scope tag | `local-sandbox` |
+| `GARNET_DEBUG` | Enable debug logs | `false` |
+
+## Use Cases
+
+### 1. Test Policies Before Production
+
+```bash
+# Terminal 1: Start sandbox with your custom policy
+docker run -it --rm --privileged \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  -e GARNET_POLICY_PACK=my-custom-policy \
+  garnetlabs/sandbox:latest
+
+# Run your application
+npm start
+
+# Terminal 2: Watch the dashboard
+open https://app.garnet.ai/live
+```
+
+Iterate on your policy until it behaves correctly.
+
+### 2. Debug a Detection
+
+If you have a false positive in production:
+
+```bash
+# 1. Reproduce locally
+docker run -it --rm --privileged \
+  -v $(pwd):/workspace \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+
+# 2. Run the command that triggered it
+./scripts/deploy.sh
+
+# 3. Review detection in dashboard
+# 4. Add exception to policy
+# 5. Re-test
+./scripts/deploy.sh  # Should not trigger now
+```
+
+### 3. Develop Custom Integrations
+
+Test webhooks and API integrations:
+
+```bash
+# Start local webhook server
+npx webhook-tester
+
+# Start sandbox configured to send webhooks
+docker run -it --rm --privileged \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  -e GARNET_WEBHOOK_URL=http://host.docker.internal:3000/webhook \
+  garnetlabs/sandbox:latest
+
+# Trigger a detection
+curl http://pool.xmrig.com
+
+# Webhook payload received:
+{
+  "incident_id": "abc123",
+  "severity": "high",
+  "detection": {...}
+}
+```
+
+### 4. Run Fire Drills Locally
+
+```bash
+git clone https://github.com/garnet-labs/fire-drill-demo
+cd fire-drill-demo
+
+docker run -it --rm --privileged \
+  -v $(pwd):/workspace \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+
+# Inside the sandbox
+make drill npm-worm
+make drill mcp-rce
+make drill rogue-agent
+```
+
+Perfect for demos and training.
+
+## Garnet CLI Commands
+
+### `garnet run`
+
+Run any command with Garnet monitoring:
+
+```bash
+# Monitor a build
+garnet run --sandbox -- npm run build
+
+# Monitor tests
+garnet run --sandbox -- pytest tests/
+
+# Monitor a script
+garnet run --sandbox -- ./deploy.sh
+```
+
+Detections appear in the dashboard with `scope:local-sandbox`.
+
+### `garnet policy test`
+
+Test a policy file locally:
+
+```bash
+# Create a test policy
+cat > my-policy.hcl <<EOF
+policy "BlockCurl" {
+  type = "process"
+  match = process.name == "curl"
+  action = "block"
+}
+EOF
+
+# Test it
+garnet policy test my-policy.hcl -- curl http://example.com
+# Output: ✅ Policy matched, action: block
+```
+
+### `garnet debug`
+
+Get detailed event logs:
+
+```bash
+garnet debug --follow -- npm install
+
+# Output:
+[EVENT] process.exec /usr/bin/npm install
+[EVENT] process.fork /usr/bin/node npm/lib/install.js
+[EVENT] network.dns registry.npmjs.org
+[EVENT] network.connect 104.16.0.1:443
+...
+```
+
+## Sandbox Modes
+
+### Interactive Mode (Default)
+
+Drop into a shell for manual testing:
+
+```bash
+docker run -it --rm --privileged \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+
+# Manually run commands
+whoami
+ls -la
+curl http://example.com
+exit
+```
+
+### Command Mode
+
+Run a single command and exit:
+
+```bash
+docker run --rm --privileged \
+  -v $(pwd):/workspace \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest \
+  bash -c "npm install && npm test"
+```
+
+### CI Mode
+
+Integrate with local CI tools (like `act` for GitHub Actions):
+
+```bash
+# .github/workflows/test.yml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: garnetlabs/sandbox:latest
+      options: --privileged
+    steps:
+      - run: npm test
+```
+
+Then run locally:
+```bash
+act -s GARNET_TOKEN=$GARNET_TOKEN
+```
+
+## Performance
+
+**Overhead**:
+- Container startup: **2-3 seconds**
+- Runtime CPU: **< 2% for typical workloads**
+- Memory: **~100 MB**
+
+**Event throughput**:
+- Up to **50K events/second**
+- Buffered locally if cloud unreachable
+
+## Networking
+
+The sandbox can access:
+- **Public internet**: Yes (for npm, pip, etc.)
+- **Host machine**: Yes (via `host.docker.internal`)
+- **Other containers**: Yes (with `--network`)
+
+Example: Connect to local database
+```bash
+docker run -it --rm --privileged \
+  --network host \
+  -e GARNET_TOKEN=$GARNET_TOKEN \
+  garnetlabs/sandbox:latest
+
+# Inside sandbox
+psql -h localhost -U postgres
+# Works if PostgreSQL is running on host
+```
+
+## Data Privacy
+
+**What leaves your machine**:
+- System call metadata (process name, network destination, file path)
+- Policy match results
+
+**What does NOT leave**:
+- File contents
+- Environment variables
+- Application data
+- Standard input/output
+
+You can review all outbound data:
+```bash
+garnet debug --show-telemetry -- your-command
+```
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="'Permission denied' on Docker run">
+    **Solution**: Add your user to the docker group
+    ```bash
+    sudo usermod -aG docker $USER
+    newgrp docker
+    ```
+  </Accordion>
+
+  <Accordion title="Kernel too old error">
+    **Error**: `eBPF requires kernel 5.4+`
+
+    **Check version**:
+    ```bash
+    uname -r
+    ```
+
+    **Solutions**:
+    - Linux: Upgrade kernel (or use cloud sandbox)
+    - macOS: Update Docker Desktop to latest
+    - Windows: Ensure WSL2 is using kernel 5.4+
+  </Accordion>
+
+  <Accordion title="No events appearing in dashboard">
+    **Debug**:
+    ```bash
+    docker run -it --rm --privileged \
+      -e GARNET_TOKEN=$GARNET_TOKEN \
+      -e GARNET_DEBUG=true \
+      garnetlabs/sandbox:latest
+    ```
+
+    Look for connection errors in output.
+
+    **Common issues**:
+    - Invalid token
+    - Network proxy blocking `api.garnet.ai`
+    - Firewall rules
+  </Accordion>
+
+  <Accordion title="Sandbox exits immediately">
+    **Cause**: No interactive terminal
+
+    **Solution**: Add `-it` flags
+    ```bash
+    docker run -it --rm ...
+    ```
+
+    For scripted use, provide a command:
+    ```bash
+    docker run --rm ... bash -c "your-command"
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Upgrading
+
+```bash
+# Pull latest sandbox image
+docker pull garnetlabs/sandbox:latest
+
+# Or specific version
+docker pull garnetlabs/sandbox:v1.5.0
+
+# Or via CLI
+garnet update
+```
+
+## Uninstalling
+
+```bash
+# Remove Docker image
+docker rmi garnetlabs/sandbox:latest
+
+# Remove CLI
+brew uninstall garnet  # macOS
+rm /usr/local/bin/garnet  # Linux
+
+# Remove cached data
+rm -rf ~/.garnet
+```
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Run Fire Drills" icon="fire" href="/fire-drills/npm-worm-ci">
+    Test attack scenarios locally
+  </Card>
+  <Card title="Write Custom Policies" icon="code" href="/guides/custom-policies">
+    Create detection rules for your app
+  </Card>
+  <Card title="Deploy to Kubernetes" icon="dharmachakra" href="/installation/kubernetes-helm">
+    Move to production when ready
+  </Card>
+  <Card title="CLI Reference" icon="terminal" href="/reference/cli-reference">
+    Full CLI documentation
+  </Card>
+</CardGroup>

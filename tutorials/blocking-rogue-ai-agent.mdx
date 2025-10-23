@@ -1,0 +1,54 @@
+---
+title: 'Blocking Rogue AI Agents'
+description: 'Set guardrails for AI coding assistants'
+icon: 'robot'
+---
+
+## Problem
+
+AI agents can accidentally (or maliciously):
+- Delete critical files
+- Exfiltrate secrets
+- Make unauthorized network requests
+
+## Solution: Scoped Policies
+
+```hcl
+policy "AI Agent File Scope" {
+  type   = "file"
+  match  = process.env.contains("AI_AGENT=true") && 
+           file.operation == "delete" &&
+           !file.path.startsWith("/workspace/src")
+  action = "block"
+  description = "AI agents can only delete files in /workspace/src"
+}
+
+policy "AI Agent Network Limit" {
+  type   = "network"
+  match  = process.env.contains("AI_AGENT=true") && 
+           !(network.destination.domain in [
+             "github.com",
+             "api.anthropic.com",
+             "registry.npmjs.org"
+           ])
+  action = "block"
+  description = "AI agents can only access approved domains"
+}
+```
+
+## Running AI Agents with Garnet
+
+```bash
+export AI_AGENT=true
+garnet run --sandbox -- claude-code
+```
+
+Now Claude Code can only:
+- Delete files in `/workspace/src`
+- Connect to approved domains
+
+## Next Steps
+
+<Card title="MCP RCE Drill" icon="fire" href="/fire-drills/mcp-rce">
+  Test AI agent security
+</Card>

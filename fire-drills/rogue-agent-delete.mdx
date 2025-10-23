@@ -1,0 +1,45 @@
+---
+title: 'Rogue AI Agent Delete'
+description: 'Block AI agents from unauthorized file deletions'
+icon: 'robot'
+---
+
+## Scenario
+
+An AI coding assistant attempts to delete files outside its allowed scope.
+
+**Garnet blocks the deletion and creates an incident.**
+
+## Run the Drill
+
+```bash
+cd fire-drill-demo
+make drill rogue-agent
+```
+
+**What happens**:
+```
+[AI Agent] Analyzing codebase...
+[AI Agent] Attempting to delete /etc/hosts
+🚨 BLOCKED: File deletion outside workspace
+   Policy: ScopedAgentAccess
+   TTD: 0.1s, TTR: 0s
+```
+
+## Policy
+
+```hcl
+policy "Agent Scoped Access" {
+  type   = "file"
+  match  = process.env.contains("AI_AGENT=true") && 
+           file.operation == "delete" &&
+           !file.path.startsWith("/workspace")
+  action = "block"
+}
+```
+
+## Next Steps
+
+<Card title="Create Custom AI Guardrails" icon="shield" href="/guides/custom-policies">
+  Write policies for your AI tools
+</Card>

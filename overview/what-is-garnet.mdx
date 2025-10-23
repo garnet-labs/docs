@@ -1,0 +1,113 @@
+---
+title: 'What is Garnet?'
+description: 'A runtime firewall for modern code'
+---
+
+## What is Garnet?
+
+Garnet is a **runtime firewall for modern code**. It detects and blocks malicious behavior—network, file, and process—across CI pipelines, Kubernetes clusters, and AI agents.
+
+## Why it exists
+
+**CVE scanners catch known issues; Garnet stops unknown behaviors as they run.**
+
+Traditional security tools rely on static analysis and known vulnerability databases. Garnet takes a different approach: it monitors what your code actually does at runtime and blocks suspicious behavior before it causes damage.
+
+## Key Components
+
+<CardGroup cols={2}>
+  <Card title="eBPF Sensor (Jibril)" icon="shield">
+    Lightweight kernel-level monitoring that captures system calls without modifying your code
+  </Card>
+  <Card title="Garnet Cloud" icon="cloud">
+    Control plane for policy management, detection analysis, and incident response
+  </Card>
+  <Card title="Policies & Scopes" icon="list-check">
+    Flexible rules that define what behaviors to detect and block across different environments
+  </Card>
+  <Card title="Event Pipeline" icon="diagram-project">
+    Events → Detections → Incidents workflow for intelligent threat analysis
+  </Card>
+</CardGroup>
+
+## What Garnet Protects Against
+
+- **Supply chain attacks**: Malicious npm packages, compromised dependencies
+- **CI/CD threats**: Credential exfiltration, workflow tampering
+- **Container threats**: Cryptominers, reverse shells, privilege escalation
+- **AI agent risks**: Rogue behavior, data exfiltration, unauthorized deletions
+
+## How it Works (In Brief)
+
+1. **Monitor**: eBPF sensors observe process, network, and file activity
+2. **Detect**: Events are matched against your policy rules
+3. **Act**: Suspicious behavior is blocked in real-time or flagged for review
+4. **Learn**: AI insights help tune policies and reduce false positives
+
+<Note>
+  **New to Garnet?** Start with the [5-minute Fire Drill](/overview/quickstart) to see it in action.
+</Note>
+
+## Core Concepts
+
+Understanding Garnet's mental model will help you get the most value:
+
+<AccordionGroup>
+  <Accordion title="Events, Detections, and Incidents">
+    - **Event**: Raw eBPF signal (e.g., `syscall open("/etc/shadow")`)
+    - **Detection**: Policy-matched event (e.g., rule: "Hidden ELF Exec")
+    - **Incident**: Detection requiring action or blocked automatically
+
+    [Learn more →](/concepts/events-detections-incidents)
+  </Accordion>
+
+  <Accordion title="Policies and Actions">
+    Policies define rules for what to detect and how to respond:
+    - **Monitor**: Log the event
+    - **Alert**: Trigger notification
+    - **Block**: Prevent the action
+
+    [Learn more →](/concepts/policies-and-actions)
+  </Accordion>
+
+  <Accordion title="Scopes and Context">
+    Apply different policies to different environments:
+    - Workflow (CI/CD)
+    - Repository
+    - Cluster
+    - Namespace
+
+    [Learn more →](/concepts/scopes-and-context)
+  </Accordion>
+</AccordionGroup>
+
+## Use Cases
+
+### Software Supply Chain Security
+Detect and block malicious packages before they compromise your build pipeline.
+
+### Kubernetes Runtime Security
+Monitor and protect containerized workloads from cryptominers, reverse shells, and privilege escalation.
+
+### AI Agent Guardrails
+Ensure AI coding assistants and autonomous agents operate within safe boundaries.
+
+### Compliance & Forensics
+Generate detailed audit trails and incident packets for security reviews and compliance requirements.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Run the Fire Drill" icon="fire" href="/overview/quickstart">
+    See Garnet block a real threat in 5 minutes
+  </Card>
+  <Card title="Learn How it Works" icon="book-open" href="/overview/how-it-works">
+    Understand the architecture and workflow
+  </Card>
+  <Card title="Install the Agent" icon="download" href="/installation/kubernetes-helm">
+    Deploy Garnet to your infrastructure
+  </Card>
+  <Card title="Explore Fire Drills" icon="flask" href="/fire-drills/npm-worm-ci">
+    Try pre-built attack scenarios
+  </Card>
+</CardGroup>

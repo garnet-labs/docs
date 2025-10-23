@@ -1,0 +1,59 @@
+---
+title: 'Detection Fields'
+description: 'All available fields for policy match expressions'
+icon: 'table'
+---
+
+## Process Fields
+
+| Field | Type | Example |
+|-------|------|---------|
+| `process.name` | string | `/usr/bin/node` |
+| `process.args` | string[] | `["node", "app.js"]` |
+| `process.pid` | int | `12345` |
+| `process.user` | string | `runner` |
+| `process.uid` | int | `1001` |
+| `process.parent_name` | string | `/usr/bin/npm` |
+| `process.depth` | int | `3` |
+| `process.env` | map | `{"PATH": "/usr/bin"}` |
+
+## Network Fields
+
+| Field | Type | Example |
+|-------|------|---------|
+| `network.destination.domain` | string | `pool.xmrig.com` |
+| `network.destination.ip` | string | `185.220.101.1` |
+| `network.destination.port` | int | `3333` |
+| `network.destination.geo.country` | string | `RU` |
+| `network.protocol` | string | `tcp`, `udp` |
+
+## File Fields
+
+| Field | Type | Example |
+|-------|------|---------|
+| `file.path` | string | `/etc/shadow` |
+| `file.operation` | string | `read`, `write`, `delete` |
+| `file.mode` | string | `0644` |
+
+## Container Fields
+
+| Field | Type | Example |
+|-------|------|---------|
+| `container.id` | string | `abc123` |
+| `container.image` | string | `node:18-alpine` |
+| `k8s.namespace` | string | `production` |
+| `k8s.pod` | string | `web-server-xyz` |
+
+## Context Fields
+
+| Field | Type | Example |
+|-------|------|---------|
+| `workflow.repo` | string | `org/app` |
+| `workflow.branch` | string | `main` |
+| `time.hour` | int | `14` |
+
+## Next Steps
+
+<Card title="Policy Syntax Reference" icon="book" href="/reference/policy-syntax">
+  How to use these fields in policies
+</Card>

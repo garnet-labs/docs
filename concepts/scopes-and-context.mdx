@@ -1,0 +1,428 @@
+---
+title: 'Scopes & Context'
+description: 'Apply policies to specific environments and workloads'
+---
+
+## What are Scopes?
+
+**Scopes** let you apply different policies to different parts of your infrastructure.
+
+**Example**: You might want strict enforcement in production, but only monitoring in development.
+
+```
+Production cluster → strict blocking policies
+Staging cluster → alert-only policies  
+Dev namespace → monitor mode
+```
+
+## Scope Hierarchy
+
+```
+global
+├── cluster:production
+│   ├── namespace:payments
+│   └── namespace:user-service
+├── cluster:staging
+└── workflow
+    ├── repo:org/frontend-app
+    │   ├── branch:main
+    │   └── branch:dev
+    └── repo:org/backend-api
+```
+
+Policies are inherited: more specific scopes override general ones.
+
+## Scope Types
+
+### Global
+
+**Applies to**: Everything
+
+**Syntax**: `scope = "global"` or omit scope field
+
+**Example**:
+```hcl
+policy "Audit All Sensitive File Access" {
+  type   = "file"
+  match  = file.path.startsWith("/etc")
+  action = "monitor"
+  # No scope = global
+}
+```
+
+### Kubernetes Scopes
+
+<Tabs>
+  <Tab title="Cluster">
+    **Applies to**: All pods in a cluster
+
+    **Syntax**: `scope = "cluster:CLUSTER_NAME"`
+
+    **Example**:
+    ```hcl
+    policy "Production Strict Mode" {
+      type   = "process"
+      match  = exec_from_interpreter()
+      action = "block"
+      scope  = "cluster:production"
+    }
+    ```
+  </Tab>
+
+  <Tab title="Namespace">
+    **Applies to**: All pods in a namespace
+
+    **Syntax**: `scope = "namespace:NAMESPACE_NAME"`
+
+    **Example**:
+    ```hcl
+    policy "Block External Network (Payments)" {
+      type   = "network"
+      match  = !network.destination.ip.startsWith("10.")
+      action = "block"
+      scope  = "namespace:payments"
+    }
+    ```
+  </Tab>
+
+  <Tab title="Pod">
+    **Applies to**: Specific pod(s)
+
+    **Syntax**: `scope = "pod:POD_NAME"` or `scope = "label:app=nginx"`
+
+    **Example**:
+    ```hcl
+    policy "Monitor Database Pods" {
+      type   = "file"
+      match  = file.path.contains("/var/lib/postgresql")
+      action = "monitor"
+      scope  = "label:app=postgres"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### CI/CD Scopes
+
+<Tabs>
+  <Tab title="Workflow (All)">
+    **Applies to**: All CI/CD workflows
+
+    **Syntax**: `scope = "workflow"`
+
+    **Example**:
+    ```hcl
+    policy "Block Cryptominers in CI" {
+      type   = "network"
+      match  = is_cryptominer()
+      action = "block"
+      scope  = "workflow"
+    }
+    ```
+  </Tab>
+
+  <Tab title="Repository">
+    **Applies to**: Specific repository
+
+    **Syntax**: `scope = "repo:ORG/REPO"`
+
+    **Example**:
+    ```hcl
+    policy "Frontend Strict Dependencies" {
+      type   = "process"
+      match  = process.name.contains("npm") && !baseline_approved(process.args)
+      action = "alert"
+      scope  = "repo:acme/frontend-app"
+    }
+    ```
+  </Tab>
+
+  <Tab title="Branch">
+    **Applies to**: Specific branch
+
+    **Syntax**: `scope = "repo:ORG/REPO,branch:BRANCH"`
+
+    **Example**:
+    ```hcl
+    policy "Main Branch Strict Mode" {
+      type   = "process"
+      match  = exec_from_interpreter()
+      action = "block"
+      scope  = "repo:acme/api,branch:main"
+    }
+
+    policy "Dev Branch Monitor Mode" {
+      type   = "process"
+      match  = exec_from_interpreter()
+      action = "monitor"
+      scope  = "repo:acme/api,branch:dev"
+    }
+    ```
+  </Tab>
+</Tabs>
+
+## Context Enrichment
+
+Every event is enriched with context about where it occurred.
+
+### Kubernetes Context
+
+```json
+{
+  "context": {
+    "k8s": {
+      "cluster": "production-us-east",
+      "namespace": "payments",
+      "pod": "payment-processor-abc123",
+      "deployment": "payment-processor",
+      "labels": {
+        "app": "payment",
+        "tier": "backend",
+        "version": "v2.1.0"
+      },
+      "node": "node-worker-05"
+    }
+  }
+}
+```
+
+### CI/CD Context
+
+```json
+{
+  "context": {
+    "workflow": {
+      "provider": "github-actions",
+      "repository": "acme/frontend-app",
+      "workflow": "build-and-test.yml",
+      "run_id": "1234567890",
+      "branch": "feature/new-checkout",
+      "commit": "a1b2c3d4e5f6",
+      "triggered_by": "pull_request",
+      "pr_number": 42,
+      "actor": "developer@acme.com"
+    }
+  }
+}
+```
+
+### Process Context
+
+```json
+{
+  "context": {
+    "process": {
+      "pid": 12345,
+      "name": "/usr/bin/node",
+      "args": ["node", "scripts/postinstall.js"],
+      "user": "runner",
+      "uid": 1001,
+      "parent_pid": 12340,
+      "parent_name": "/usr/bin/npm",
+      "depth": 3,
+      "tree": [
+        "/usr/bin/bash (PID 1)",
+        "/usr/bin/npm install (PID 12340)",
+        "/usr/bin/node scripts/postinstall.js (PID 12345)"
+      ]
+    }
+  }
+}
+```
+
+## Scope Matching Logic
+
+When an event occurs, Garnet evaluates policies in this order:
+
+1. **Most specific scope first** (e.g., pod-level)
+2. **Then parent scopes** (e.g., namespace, cluster)
+3. **Finally global policies**
+
+**First matching policy wins.**
+
+### Example
+
+Event: Process exec in pod `nginx-abc` in namespace `production`
+
+Policies:
+```hcl
+# Policy A
+scope = "pod:nginx-abc"
+action = "block"
+
+# Policy B
+scope = "namespace:production"
+action = "alert"
+
+# Policy C (global)
+action = "monitor"
+```
+
+**Result**: Policy A matches (most specific), action = **block**
+
+## Multi-Scope Policies
+
+Apply a policy to multiple scopes:
+
+```hcl
+policy "Critical Security Policy" {
+  type   = "file"
+  match  = file.path == "/etc/shadow"
+  action = "block"
+  
+  scopes = [
+    "cluster:production",
+    "cluster:staging",
+    "namespace:production-legacy"
+  ]
+}
+```
+
+## Dynamic Scoping
+
+Use context in match expressions for dynamic scoping:
+
+```hcl
+policy "Production-Only Strict Mode" {
+  type   = "process"
+  match  = k8s.namespace == "production" && exec_from_interpreter()
+  action = "block"
+}
+```
+
+This achieves the same result as `scope = "namespace:production"` but keeps the logic in one place.
+
+## Scope Management
+
+### Via Dashboard
+
+```
+Settings → Policies → Select policy → Edit Scope
+```
+
+### Via CLI
+
+```bash
+# Apply policy to specific scope
+garnet policy apply my-policy.hcl --scope cluster:production
+
+# List policies by scope
+garnet policy list --scope namespace:payments
+
+# Remove policy from scope
+garnet policy remove my-policy --scope cluster:staging
+```
+
+### Via API
+
+```bash
+curl -X POST https://api.garnet.ai/v1/policies \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{
+    "name": "BlockCryptoMiners",
+    "scope": "cluster:production",
+    "action": "block"
+  }'
+```
+
+## Common Scope Patterns
+
+### Pattern 1: Strict Prod, Lenient Dev
+
+```hcl
+# Production: block everything suspicious
+policy "Prod Strict Shell Spawn" {
+  match  = exec_from_interpreter()
+  action = "block"
+  scope  = "cluster:production"
+}
+
+# Staging: alert only
+policy "Staging Alert Shell Spawn" {
+  match  = exec_from_interpreter()
+  action = "alert"
+  scope  = "cluster:staging"
+}
+
+# Dev: monitor only
+policy "Dev Monitor Shell Spawn" {
+  match  = exec_from_interpreter()
+  action = "monitor"
+  scope  = "cluster:dev"
+}
+```
+
+### Pattern 2: Namespace Isolation
+
+```hcl
+# Payments namespace: no external network
+policy "Payments Internal Only" {
+  type   = "network"
+  match  = !network.destination.ip.startsWith("10.")
+  action = "block"
+  scope  = "namespace:payments"
+}
+
+# Other namespaces: allow external
+# (no policy = allowed)
+```
+
+### Pattern 3: Main Branch Protection
+
+```hcl
+# Main branch: strict enforcement
+policy "Main Branch No Interpreter Shells" {
+  match  = exec_from_interpreter()
+  action = "block"
+  scope  = "repo:org/app,branch:main"
+}
+
+# Feature branches: monitor only
+policy "Feature Branch Monitor" {
+  match  = exec_from_interpreter()
+  action = "monitor"
+  scope  = "repo:org/app,branch:*"
+}
+```
+
+## Scope Inheritance Override
+
+Child scopes can override parent policies:
+
+```hcl
+# Global: monitor all network
+policy "Global Network Audit" {
+  type   = "network"
+  match  = true
+  action = "monitor"
+  # Global scope
+}
+
+# Production: block suspicious network
+policy "Prod Block Suspicious Network" {
+  type   = "network"
+  match  = network.destination.geo.country in ["RU", "KP"]
+  action = "block"
+  scope  = "cluster:production"
+}
+```
+
+In production: suspicious network is **blocked** (override)
+Everywhere else: all network is **monitored** (global policy)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Building Baselines" icon="chart-line" href="/guides/building-baselines">
+    Use scopes to learn normal behavior per environment
+  </Card>
+  <Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+    Write scope-specific detection rules
+  </Card>
+  <Card title="Metrics TTD/TTR" icon="clock" href="/concepts/metrics-ttd-ttr">
+    Track performance by scope
+  </Card>
+  <Card title="Policy Syntax" icon="book" href="/reference/policy-syntax">
+    Complete scope syntax reference
+  </Card>
+</CardGroup>

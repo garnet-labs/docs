@@ -1,0 +1,87 @@
+---
+title: 'Building Baselines'
+description: 'Learn normal behavior to reduce false positives'
+icon: 'chart-line'
+---
+
+## What are Baselines?
+
+**Baselines** are learned patterns of normal behavior. Garnet can automatically allow known-good actions and only alert on deviations.
+
+## Why Use Baselines?
+
+- **Reduce false positives** by 80-95%
+- **Faster rollout** (start monitoring, learn, then enforce)
+- **Adaptive security** (baselines update as your code evolves)
+
+## Building a Baseline
+
+### Step 1: Enable Monitoring
+
+```hcl
+policy "Learn Network Patterns" {
+  type   = "network"
+  match  = true
+  action = "monitor"  # Don't block, just log
+  scope  = "cluster:production"
+}
+```
+
+### Step 2: Collect Data
+
+```bash
+# Run in monitor mode for 7-14 days
+garnet baseline collect --scope cluster:production --duration 14d
+```
+
+### Step 3: Generate Baseline
+
+```bash
+garnet baseline build --scope cluster:production --output baseline-prod.hcl
+```
+
+Output:
+```hcl
+# Generated baseline for cluster:production
+baseline "prod-network" {
+  type = "network"
+  
+  allow_domains = [
+    "registry.npmjs.org",
+    "github.com",
+    "api.stripe.com",
+    # ... 47 more learned domains
+  ]
+  
+  allow_ips = [
+    "10.0.0.0/8",  # Internal network
+    "34.117.59.81",  # Cloud SQL
+  ]
+}
+```
+
+### Step 4: Apply Baseline
+
+```bash
+garnet policy apply baseline-prod.hcl --scope cluster:production
+```
+
+Now only connections **outside** the baseline trigger alerts.
+
+## Best Practices
+
+- **Longer observation = better baseline** (14 days minimum)
+- **Separate baselines per environment** (prod, staging, dev)
+- **Review before applying** (check for accidentally learned bad behavior)
+- **Update quarterly** (as dependencies change)
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+    Combine baselines with custom rules
+  </Card>
+  <Card title="AI Auto-Triage" icon="robot" href="/guides/ai-insights-and-auto-triage">
+    Automatically approve baseline updates
+  </Card>
+</CardGroup>

@@ -1,0 +1,69 @@
+---
+title: 'Integration Webhooks'
+description: 'Automate responses with webhooks'
+icon: 'webhook'
+---
+
+## Webhook Setup
+
+```bash
+# Via API
+curl -X POST https://api.garnet.ai/v1/webhooks \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{
+    "url": "https://your-app.com/webhook",
+    "events": ["incident.created", "incident.blocked"],
+    "severity_filter": ["high", "critical"]
+  }'
+```
+
+## Webhook Payload
+
+```json
+{
+  "event": "incident.created",
+  "timestamp": "2025-10-23T10:47:32Z",
+  "incident": {
+    "id": "abc123",
+    "severity": "high",
+    "status": "blocked",
+    "summary": {...},
+    "detections": [...]
+  }
+}
+```
+
+## Event Types
+
+- `incident.created`
+- `incident.blocked`
+- `incident.resolved`
+- `detection.matched`
+
+## Security
+
+All webhook requests include:
+```
+X-Garnet-Signature: sha256=...
+X-Garnet-Timestamp: 1698074852
+```
+
+Verify signature:
+```python
+import hmac
+import hashlib
+
+def verify_webhook(payload, signature, secret):
+    expected = hmac.new(
+        secret.encode(),
+        payload.encode(),
+        hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(signature, f"sha256={expected}")
+```
+
+## Next Steps
+
+<Card title="Slack Integration" icon="slack" href="/guides/slack-and-pr-integrations">
+  Pre-built integrations
+</Card>

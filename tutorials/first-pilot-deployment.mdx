@@ -1,0 +1,105 @@
+---
+title: 'First Pilot Deployment'
+description: '30-day pilot program guide'
+icon: 'rocket'
+---
+
+## Pilot Overview
+
+The Garnet 30-day pilot helps you:
+- Deploy to 10 nodes (K8s or CI runners)
+- Enable a curated policy pack
+- Generate weekly reports
+- Measure ROI (blocked threats, overhead)
+
+## Week 1: Setup & Monitoring
+
+### Day 1-2: Install Agents
+
+```bash
+# Kubernetes
+helm install garnet garnet/garnet \
+  --namespace security \
+  --set garnet.token=$PILOT_TOKEN \
+  --set garnet.policyPack=pilot-monitor
+
+# GitHub Actions
+# Add to 3-5 critical repos
+```
+
+### Day 3-7: Observe
+
+- **Monitor mode only** (no blocking)
+- Review dashboard daily
+- Identify noisy processes
+- Build initial baselines
+
+**Goal**: 5K+ events collected, 0 false positives
+
+## Week 2: Baseline & Tuning
+
+### Day 8-10: Build Baselines
+
+```bash
+garnet baseline build --scope cluster:production
+garnet policy apply baseline-prod.hcl
+```
+
+### Day 11-14: Test Policies
+
+- Switch 2-3 policies to `alert` mode
+- Run Fire Drills to validate
+- Adjust scopes (prod vs dev)
+
+**Goal**: < 5 false positives/day
+
+## Week 3: Enforcement
+
+### Day 15-17: Enable Blocking
+
+```bash
+# Switch to enforcement pack
+helm upgrade garnet garnet/garnet \
+  --set garnet.policyPack=pilot-enforce
+```
+
+### Day 18-21: Monitor TTD/TTR
+
+- Aim for TTD < 2 minutes
+- Aim for TTR = 0 seconds (auto-block)
+- Review all blocked incidents
+
+**Goal**: At least 1 confirmed blocked threat
+
+## Week 4: Reporting & ROI
+
+### Day 22-25: Generate Reports
+
+```bash
+garnet reports generate --type pilot-summary
+```
+
+### Day 26-30: Present Results
+
+**Key metrics**:
+- Total incidents detected
+- Threats blocked
+- False positive rate
+- Overhead (CPU, latency)
+- Estimated cost of prevented breaches
+
+**Goal**: ROI justification for full deployment
+
+## Success Criteria
+
+✅ Agent deployed to ≥ 10 nodes
+✅ ≥ 1 confirmed blocked threat
+✅ < 5% false positive rate
+✅ < 2% overhead
+✅ Weekly report delivered to stakeholders
+
+## Next Steps
+
+<Card title="Book Full Deployment" icon="calendar" href="https://garnet.ai/demo">
+  Schedule planning call with our team
+</Card>

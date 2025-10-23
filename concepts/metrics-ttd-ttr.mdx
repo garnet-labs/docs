@@ -1,0 +1,394 @@
+---
+title: 'Metrics: TTD & TTR'
+description: 'Measure security program effectiveness with Time to Detect and Time to Respond'
+---
+
+## Why These Metrics Matter
+
+Traditional security metrics (# of vulnerabilities, # of patches) don't tell you how fast you can stop real attacks.
+
+**TTD and TTR measure what actually matters**: How quickly you detect and respond to threats.
+
+## Time to Detect (TTD)
+
+**Definition**: Time from when malicious activity starts to when Garnet detects it
+
+```
+TTD = Detection Timestamp - Threat Start Timestamp
+```
+
+### Industry Benchmarks
+
+| Percentile | Traditional Security | Garnet (Runtime) |
+|------------|---------------------|------------------|
+| **p50** | 24 days | < 30 seconds |
+| **p95** | 197 days | < 2 minutes |
+| **p99** | 2+ years | < 5 minutes |
+
+Source: IBM Cost of Data Breach 2024, Garnet Labs telemetry
+
+### What Good TTD Looks Like
+
+- **< 60 seconds**: Excellent (real-time detection)
+- **1-5 minutes**: Good (fast enough to prevent damage)
+- **5-30 minutes**: Acceptable (some risk of data exfiltration)
+- **> 30 minutes**: Poor (attacker has time to pivot)
+
+### How Garnet Achieves Low TTD
+
+1. **eBPF hooks** observe system calls as they happen
+2. **Real-time policy evaluation** (no batch processing)
+3. **Context enrichment** happens in milliseconds
+4. **No signature database updates** required
+
+## Time to Respond (TTR)
+
+**Definition**: Time from detection to action taken
+
+```
+TTR = Response Timestamp - Detection Timestamp
+```
+
+### Response Types
+
+| Action | Typical TTR | Description |
+|--------|-------------|-------------|
+| **Auto-block** | 0 seconds | Garnet blocks before execution |
+| **Auto-alert** | 1-5 seconds | Notification sent immediately |
+| **Manual investigation** | 5-60 minutes | Engineer reviews and acts |
+| **Escalation** | 1-24 hours | Security team investigation |
+
+### What Good TTR Looks Like
+
+- **0 seconds**: Perfect (automatic blocking)
+- **< 5 minutes**: Excellent (rapid manual response)
+- **5-30 minutes**: Good (under SLA for most orgs)
+- **> 1 hour**: Poor (damage likely already done)
+
+### Automatic vs Manual Response
+
+**Automatic (TTR = 0)**:
+```hcl
+policy "Block Known C2 Domains" {
+  type   = "network"
+  match  = is_cryptominer()
+  action = "block"  # TTR = 0 seconds
+}
+```
+
+**Manual (TTR > 0)**:
+```hcl
+policy "Alert on Suspicious Activity" {
+  type   = "process"
+  match  = exec_from_interpreter()
+  action = "alert"  # TTR = time for human to investigate
+}
+```
+
+## Viewing TTD/TTR in Dashboard
+
+### Incident View
+
+Every incident shows TTD and TTR:
+
+```
+Incident #12345: npm package attempted cryptomining
+═══════════════════════════════════════════════════
+
+Status: Blocked
+Severity: High
+
+Timing:
+├─ Threat started:  10:47:00
+├─ Detected:        10:47:47  (TTD: 47 seconds)
+└─ Blocked:         10:47:47  (TTR: 0 seconds)
+
+Total response time: 47 seconds
+```
+
+### Metrics Dashboard
+
+```
+https://app.garnet.ai/metrics
+```
+
+Charts include:
+- TTD over time (line chart)
+- TTR by action type (bar chart)
+- Detection volume (heatmap)
+- Top policies by effectiveness
+
+### Aggregated View
+
+```
+Last 30 days - All incidents
+════════════════════════════
+
+TTD (median):     32 seconds
+TTD (p95):        2 minutes 14 seconds
+
+TTR (median):     0 seconds (85% auto-blocked)
+TTR (p95):        7 minutes 30 seconds
+
+Total incidents:  147
+Auto-blocked:     125 (85%)
+Manual response:  22 (15%)
+False positives:  3 (2%)
+```
+
+## Optimizing TTD
+
+### Reduce Event Volume
+
+**Problem**: Too many events slow down detection
+
+**Solution**: Filter noisy processes
+```hcl
+# Don't monitor known-safe processes
+policy "Baseline Approved" {
+  match  = baseline_approved(process.name)
+  action = "allow"  # Skip further evaluation
+}
+```
+
+### Prioritize Critical Policies
+
+**Problem**: Low-severity policies dilute important signals
+
+**Solution**: Use severity levels
+```hcl
+policy "Critical - Credential Theft" {
+  match    = file.path.contains(".ssh") || file.path.contains(".aws")
+  action   = "block"
+  severity = "critical"  # Evaluated first
+}
+```
+
+### Tune Baselines
+
+**Problem**: False positives waste investigation time
+
+**Solution**: Build accurate baselines
+```bash
+# Learn normal behavior for 7 days
+garnet baseline build --duration 7d --scope cluster:production
+
+# Apply baseline as allow-list
+garnet policy apply baseline-prod --action allow
+```
+
+[Learn more →](/guides/building-baselines)
+
+## Optimizing TTR
+
+### Increase Auto-Blocking
+
+**Problem**: Manual investigation takes time
+
+**Solution**: Switch from alert to block for confirmed threats
+```diff
+policy "Shell Spawn from Node" {
+  match = exec_from_interpreter()
+- action = "alert"
++ action = "block"
+}
+```
+
+**Impact**: TTR drops from ~10 minutes to 0 seconds
+
+### Automate Notifications
+
+**Problem**: Engineers don't see alerts quickly
+
+**Solution**: Integrate with on-call tools
+```yaml
+# garnet.yaml
+integrations:
+  pagerduty:
+    api_key: $PAGERDUTY_KEY
+    severity_threshold: high  # Only page for high/critical
+
+  slack:
+    webhook: $SLACK_WEBHOOK
+    channel: "#security-alerts"
+```
+
+[Learn more →](/guides/slack-and-pr-integrations)
+
+### Playbooks for Common Incidents
+
+**Problem**: Engineers don't know how to respond
+
+**Solution**: Attach runbooks to policies
+```hcl
+policy "Cryptominer Detected" {
+  match       = is_cryptominer()
+  action      = "block"
+  description = "Blocked cryptomining. Runbook: https://wiki.company.com/security/cryptominer-response"
+}
+```
+
+## Comparing Across Scopes
+
+### By Environment
+
+```
+Production:   TTD = 25s,  TTR = 0s   (strict policies)
+Staging:      TTD = 45s,  TTR = 3m   (alert-only)
+Development:  TTD = 2m,   TTR = N/A  (monitor mode)
+```
+
+**Insight**: Production is well-protected; consider stricter staging policies.
+
+### By Policy Pack
+
+```
+ci-strict:              TTD = 30s,  TTR = 0s
+kubernetes-production:  TTD = 15s,  TTR = 0s
+ai-agent-sandbox:       TTD = 5s,   TTR = 0s
+```
+
+**Insight**: AI agent pack is most effective (simplest threat model).
+
+### By Repository
+
+```
+frontend-app:  TTD = 1m,   TTR = 5m  (many dependencies, complex)
+backend-api:   TTD = 20s,  TTR = 0s  (well-tuned baseline)
+mobile-app:    TTD = 2m,   TTR = 15m (needs attention)
+```
+
+**Insight**: `mobile-app` needs policy tuning.
+
+## Real-World Examples
+
+### Example 1: npm Worm
+
+```
+Timeline:
+10:47:00 - Malicious package installed
+10:47:12 - Postinstall script executes
+10:47:47 - Garnet detects shell spawn from Node.js
+10:47:47 - Connection to mining pool blocked
+
+TTD: 47 seconds
+TTR: 0 seconds (auto-blocked)
+
+Prevented: $47/hour in compute costs (mining for 47 seconds)
+```
+
+### Example 2: Kubernetes Escape
+
+```
+Timeline:
+14:22:15 - Attacker gains container access
+14:22:17 - Attempts to mount Docker socket
+14:22:17 - Garnet detects privileged file access
+14:22:17 - Action blocked, incident created
+14:22:18 - PagerDuty alert sent
+14:27:30 - Engineer reviews incident
+14:28:00 - Pod terminated
+
+TTD: 2 seconds
+TTR: 0 seconds (auto-block) + 5m 45s (cleanup)
+
+Prevented: Host compromise, lateral movement
+```
+
+### Example 3: CI Credential Theft
+
+```
+Timeline:
+09:15:00 - Workflow starts
+09:15:23 - Malicious step accesses GitHub token
+09:15:38 - Garnet detects sensitive file read
+09:15:38 - Alert sent to Slack
+09:16:12 - Token read detected again (exfiltration attempt)
+09:16:12 - Network connection blocked
+09:20:45 - Engineer investigates
+09:22:00 - Token rotated
+
+TTD: 15 seconds (first access) → 34 seconds (exfiltration attempt)
+TTR: 0 seconds (block) + 4m 45s (token rotation)
+
+Prevented: Full GitHub org compromise
+```
+
+## Setting Goals
+
+### Starter Goals (First 30 Days)
+
+- TTD < 5 minutes
+- TTR < 30 minutes for critical incidents
+- 50% of high-severity incidents auto-blocked
+
+### Intermediate Goals (90 Days)
+
+- TTD < 2 minutes
+- TTR < 15 minutes
+- 75% of high-severity incidents auto-blocked
+- < 5% false positive rate
+
+### Advanced Goals (6+ Months)
+
+- TTD < 60 seconds
+- TTR = 0 seconds for 90%+ of incidents
+- < 2% false positive rate
+- Full baseline coverage for all scopes
+
+## Exporting Metrics
+
+### API
+
+```bash
+curl https://api.garnet.ai/v1/metrics/ttd-ttr \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"start": "2025-10-01", "end": "2025-10-31"}'
+```
+
+Response:
+```json
+{
+  "ttd": {
+    "p50": 32,
+    "p95": 134,
+    "p99": 287
+  },
+  "ttr": {
+    "p50": 0,
+    "p95": 450,
+    "p99": 1820
+  }
+}
+```
+
+### CLI
+
+```bash
+garnet metrics ttd-ttr --last 30d --scope cluster:production
+```
+
+### Dashboard Export
+
+```
+Dashboard → Metrics → Export → CSV
+```
+
+Use for exec reports, compliance audits, etc.
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Building Baselines" icon="chart-line" href="/guides/building-baselines">
+    Reduce TTD with accurate behavioral baselines
+  </Card>
+  <Card title="Slack Integrations" icon="slack" href="/guides/slack-and-pr-integrations">
+    Reduce TTR with faster notifications
+  </Card>
+  <Card title="AI Auto-Triage" icon="robot" href="/guides/ai-insights-and-auto-triage">
+    Automatically classify and prioritize incidents
+  </Card>
+  <Card title="Exporting Reports" icon="file-export" href="/guides/exporting-reports-and-packets">
+    Share metrics with stakeholders
+  </Card>
+</CardGroup>

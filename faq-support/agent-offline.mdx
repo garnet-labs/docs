@@ -1,0 +1,67 @@
+---
+title: 'Agent Offline'
+description: 'Sensor not reporting data'
+icon: 'circle-xmark'
+---
+
+## Symptoms
+
+- Dashboard shows "Agent Offline"
+- No events appearing for cluster/workflow
+- Last seen > 5 minutes ago
+
+## Debugging Steps
+
+### 1. Check Pod Status
+
+```bash
+kubectl get pods -n garnet-system
+```
+
+Expected:
+```
+NAME                READY   STATUS    RESTARTS
+garnet-sensor-abc   1/1     Running   0
+```
+
+### 2. Check Logs
+
+```bash
+kubectl logs -n garnet-system garnet-sensor-abc --tail=50
+```
+
+Look for:
+- `Connected to Garnet Cloud` ✅
+- `Connection refused` ❌
+- `Authentication failed` ❌
+
+### 3. Test Connectivity
+
+```bash
+kubectl exec -n garnet-system garnet-sensor-abc -- \
+  curl -I https://api.garnet.ai
+```
+
+Should return `200 OK`.
+
+### 4. Verify Token
+
+```bash
+kubectl get secret garnet-token -n garnet-system \
+  -o jsonpath='{.data.token}' | base64 -d
+```
+
+## Common Causes
+
+| Issue | Solution |
+|-------|----------|
+| Pod crash looping | Check resource limits |
+| Network policy blocking | Allow egress to `api.garnet.ai` |
+| Expired token | Rotate token in dashboard |
+| Kernel too old | Requires 5.4+ |
+
+## Next Steps
+
+<Card title="Contact Support" icon="life-ring" href="/faq-support/contact-and-support">
+  Still having issues?
+</Card>

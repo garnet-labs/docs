@@ -1,0 +1,432 @@
+---
+title: 'Policies & Actions'
+description: 'Define detection rules and automated responses'
+---
+
+## Overview
+
+**Policies** are the rules that define what Garnet detects and how it responds. Every detection in Garnet is the result of an event matching a policy.
+
+## Policy Anatomy
+
+```hcl
+policy "Interpreter Shell Spawn" {
+  type        = "process"
+  match       = exec_from_interpreter()
+  action      = "block"
+  scope       = "workflow"
+  severity    = "high"
+  description = "Prevent scripts from spawning unexpected shells"
+
+  tags = ["supply-chain", "ci-cd"]
+}
+```
+
+### Required Fields
+
+| Field | Description | Example |
+|-------|-------------|---------|
+| **Name** | Unique policy identifier | `"BlockCryptoMiners"` |
+| **type** | Event type to match | `"process"`, `"network"`, `"file"` |
+| **match** | Detection logic (CEL expression) | `process.name == "curl"` |
+| **action** | Response when matched | `"monitor"`, `"alert"`, `"block"` |
+
+### Optional Fields
+
+| Field | Description | Example |
+|-------|-------------|---------|
+| **scope** | Where policy applies | `"workflow"`, `"cluster:prod"` |
+| **severity** | Incident severity | `"low"`, `"medium"`, `"high"`, `"critical"` |
+| **description** | Human-readable explanation | `"Detects cryptomining"` |
+| **tags** | Categorization labels | `["malware", "network"]` |
+| **enabled** | Active status | `true` / `false` |
+
+## Actions
+
+Actions determine what happens when a policy matches an event.
+
+### `monitor`
+
+**Behavior**: Log the event, no blocking
+
+**Use cases**:
+- Building baselines
+- Testing new policies
+- Auditing without enforcement
+
+**Example**:
+```hcl
+policy "Audit Network Connections" {
+  type   = "network"
+  match  = true  # Match all network events
+  action = "monitor"
+}
+```
+
+**Result**: All network connections logged, none blocked.
+
+### `alert`
+
+**Behavior**: Create incident, send notifications, no blocking
+
+**Use cases**:
+- Suspicious but not confirmed malicious
+- Human review required
+- High-signal detections
+
+**Example**:
+```hcl
+policy "Suspicious Outbound Connection" {
+  type     = "network"
+  match    = network.destination.country in ["RU", "CN", "KP"]
+  action   = "alert"
+  severity = "medium"
+}
+```
+
+**Result**: Incident created, Slack message sent, connection allowed.
+
+### `block`
+
+**Behavior**: Prevent action + create incident + notify
+
+**Use cases**:
+- Known malicious behavior
+- Policy violations
+- Automated response required
+
+**Example**:
+```hcl
+policy "Block Cryptominers" {
+  type     = "network"
+  match    = network.destination.domain in ["pool.xmrig.com", "pool.minexmr.com"]
+  action   = "block"
+  severity = "high"
+}
+```
+
+**Result**: Connection denied, incident created, TTR = 0 seconds.
+
+## Match Expressions
+
+Match expressions use CEL (Common Expression Language) syntax.
+
+### Process Matching
+
+<CodeGroup>
+
+```hcl Match by name
+match = process.name == "/usr/bin/curl"
+```
+
+```hcl Match by pattern
+match = process.name.matches(".*\\.sh$")
+```
+
+```hcl Shell spawns
+match = process.name in ["/bin/sh", "/bin/bash", "/bin/zsh"]
+```
+
+```hcl From interpreter
+match = exec_from_interpreter()
+# Matches: node → sh, python → bash, etc.
+```
+
+```hcl With arguments
+match = process.name == "/usr/bin/curl" && 
+        process.args.contains("http://")
+```
+
+</CodeGroup>
+
+### Network Matching
+
+<CodeGroup>
+
+```hcl By domain
+match = network.destination.domain == "pool.xmrig.com"
+```
+
+```hcl By IP range
+match = network.destination.ip.startsWith("192.168.")
+```
+
+```hcl By port
+match = network.destination.port in [22, 23, 3389]
+```
+
+```hcl By country
+match = network.destination.geo.country in ["RU", "KP"]
+```
+
+```hcl Unexpected destination
+match = !baseline_approved(network.destination.domain)
+```
+
+</CodeGroup>
+
+### File Matching
+
+<CodeGroup>
+
+```hcl Sensitive files
+match = file.path in [
+  "/etc/shadow",
+  "/etc/passwd",
+  "/root/.ssh/id_rsa"
+]
+```
+
+```hcl By pattern
+match = file.path.matches("/home/.*\\.ssh/.*")
+```
+
+```hcl Permission changes
+match = file.operation == "chmod" && file.mode == "0777"
+```
+
+```hcl Write to read-only
+match = file.path.startsWith("/etc") && file.operation == "write"
+```
+
+</CodeGroup>
+
+### Advanced Patterns
+
+<CodeGroup>
+
+```hcl Process tree depth
+match = process.depth > 5
+# Detects deep process chains (often malicious)
+```
+
+```hcl Conditional logic
+match = (process.name == "curl" && network.destination.port == 80) ||
+        (process.name == "wget" && !baseline_approved(network.destination))
+```
+
+```hcl Context-aware
+match = container.image.contains("alpine") && 
+        process.name == "/bin/bash"
+# Alpine doesn't have bash by default
+```
+
+```hcl Time-based
+match = time.hour >= 22 || time.hour <= 6
+# Detect activity outside business hours
+```
+
+</CodeGroup>
+
+## Built-In Functions
+
+Garnet provides helper functions for common detection patterns:
+
+| Function | Description | Example |
+|----------|-------------|---------|
+| `exec_from_interpreter()` | Shell spawned from script | node → /bin/sh |
+| `baseline_approved(x)` | In learned baseline | Allows known-good behavior |
+| `is_cryptominer()` | Known mining patterns | Checks domain/process blacklist |
+| `privilege_escalation()` | sudo, setuid attempts | UID change detection |
+| `hidden_elf()` | Binary in unusual location | `/tmp/malware` |
+
+**Example**:
+```hcl
+policy "Detect Cryptominers" {
+  type   = "network"
+  match  = is_cryptominer()
+  action = "block"
+}
+```
+
+## Policy Packs
+
+Group related policies for easy management:
+
+### Pre-Built Packs
+
+<Tabs>
+  <Tab title="ci-default">
+    **Purpose**: Safe CI/CD monitoring
+
+    **Mode**: Monitor only
+
+    **Policies** (10):
+    - Log all network connections
+    - Monitor shell spawns
+    - Track package installs
+  </Tab>
+
+  <Tab title="ci-strict">
+    **Purpose**: Production CI enforcement
+
+    **Mode**: Alert + Block
+
+    **Policies** (24):
+    - Block unexpected shells
+    - Block C2 domains
+    - Block credential access
+    - Block workflow tampering
+  </Tab>
+
+  <Tab title="kubernetes-production">
+    **Purpose**: K8s runtime security
+
+    **Mode**: Block
+
+    **Policies** (35):
+    - Container escape attempts
+    - Cryptomining
+    - Reverse shells
+    - Privilege escalation
+    - Data exfiltration
+  </Tab>
+
+  <Tab title="ai-agent-sandbox">
+    **Purpose**: AI agent guardrails
+
+    **Mode**: Block
+
+    **Policies** (18):
+    - Prevent file deletion outside scope
+    - Block credential access
+    - Limit network destinations
+    - Enforce command allowlist
+  </Tab>
+</Tabs>
+
+### Custom Policy Packs
+
+Create your own:
+
+```hcl
+policy_pack "my-custom-pack" {
+  description = "Policies for our microservices"
+
+  policy "No Public Network" {
+    type   = "network"
+    match  = !network.destination.ip.startsWith("10.")
+    action = "block"
+  }
+
+  policy "Audit Database Access" {
+    type   = "network"
+    match  = network.destination.port == 5432
+    action = "monitor"
+    tags   = ["compliance"]
+  }
+}
+```
+
+Apply the pack:
+```bash
+garnet policy apply my-custom-pack --scope cluster:prod
+```
+
+## Scopes
+
+Control where policies apply (see [Scopes & Context](/concepts/scopes-and-context) for details).
+
+**Examples**:
+```hcl
+scope = "workflow"                  # All CI/CD workflows
+scope = "cluster:production"        # Specific K8s cluster
+scope = "namespace:payments"        # K8s namespace
+scope = "repo:org/frontend-app"     # Specific repository
+```
+
+## Testing Policies
+
+### Dry-Run Mode
+
+Test a policy without blocking:
+
+```bash
+garnet policy test my-policy.hcl --dry-run --duration 1h
+```
+
+Garnet will:
+1. Evaluate the policy against real events
+2. Log what would be blocked
+3. NOT actually block anything
+
+Review the results in the dashboard before enabling.
+
+### Local Testing
+
+Test against a specific command:
+
+```bash
+garnet policy test my-policy.hcl -- npm install malicious-package
+```
+
+Output:
+```
+✅ Policy "BlockCryptoMiners" matched
+   Event: network.connect to pool.xmrig.com
+   Action: block
+   Would have prevented connection
+```
+
+## Policy Best Practices
+
+<AccordionGroup>
+  <Accordion title="Start with Monitor, Move to Block">
+    1. Deploy new policy with `action = "monitor"`
+    2. Run for 3-7 days
+    3. Review detections for false positives
+    4. Adjust match expression or add exceptions
+    5. Change to `action = "block"`
+  </Accordion>
+
+  <Accordion title="Use Descriptive Names">
+    **Good**: `"Block Cryptominer Network Connections"`
+
+    **Bad**: `"Policy 17"`
+
+    Clear names help during incident investigation.
+  </Accordion>
+
+  <Accordion title="Tag Everything">
+    ```hcl
+    tags = ["supply-chain", "ci-cd", "pci-compliance"]
+    ```
+
+    Makes it easy to filter and audit policies.
+  </Accordion>
+
+  <Accordion title="Version Control Your Policies">
+    ```bash
+    git add policies/
+    git commit -m "Add cryptominer detection"
+    git push
+    ```
+
+    Treat policies as code.
+  </Accordion>
+
+  <Accordion title="Document the 'Why'">
+    ```hcl
+    description = "Prevents npm packages from spawning shells during postinstall. Required by security policy SEC-2024-03."
+    ```
+
+    Future you (and your team) will thank you.
+  </Accordion>
+</AccordionGroup>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Scopes & Context" icon="layer-group" href="/concepts/scopes-and-context">
+    Learn how to apply policies to specific environments
+  </Card>
+  <Card title="Custom Policies" icon="code" href="/guides/custom-policies">
+    Write your own detection rules
+  </Card>
+  <Card title="Policy Syntax" icon="book" href="/reference/policy-syntax">
+    Complete syntax reference
+  </Card>
+  <Card title="Detection Fields" icon="table" href="/reference/detection-fields">
+    Available fields for match expressions
+  </Card>
+</CardGroup>
